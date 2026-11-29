@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "active": "custom-design",
+  "layouts": {
+    "3": {
+      "size": { "width": 1821, "height": 2600, "depth": 600 },
+      "thickness": { "internal": 18, "edge": 18 },
+      "dividers": [607, 1214],
+      "bays": [
+        { "name": "", "owner": "none" },
+        { "name": "", "owner": "none" },
+        { "name": "", "owner": "none" }
+      ],
+      "parts": [],
+      "notch": { "enabled": false, "side": "left", "y": 600, "height": 300, "width": 300, "depth": 350 },
+      "features": [],
+      "radii": [],
+      "callouts": {}
+    },
+    "4": {
+      "size": { "width": 1821, "height": 2600, "depth": 600 },
+      "thickness": { "internal": 18, "edge": 18 },
+      "dividers": [455, 910, 1366],
+      "bays": [
+        { "name": "", "owner": "none" },
+        { "name": "", "owner": "none" },
+        { "name": "", "owner": "none" },
+        { "name": "", "owner": "none" }
+      ],
+      "parts": [],
+      "notch": { "enabled": false, "side": "left", "y": 600, "height": 300, "width": 300, "depth": 350 },
+      "features": [],
+      "radii": [],
+      "callouts": {}
+    },
+    "custom-design": {
+      "name": "Example cabinet",
+      "size": { "width": 1600, "height": 2400, "depth": 600 },
+      "thickness": { "internal": 18, "edge": 18 },
+      "dividers": [800],
+      "bays": [
+        { "name": "Hanging", "owner": "first" },
+        { "name": "Storage", "owner": "shared" }
+      ],
+      "parts": [
+        { "id": "p-shelf-1", "type": "shelf", "bay": 0, "x1": null, "x2": null, "y": 2000, "z1": 20, "z2": 580 },
+        { "id": "p-rail-1", "type": "rail", "bay": 0, "x1": null, "x2": null, "y": 1800, "z": 300 },
+        { "id": "p-divider-1", "type": "divider", "bay": 1, "x": 1200, "y1": 1100, "y2": 1800, "z1": 20, "z2": 580 },
+        { "id": "p-drawer-1", "type": "drawer", "bay": 1, "x": 840, "y": 120, "z": 20, "width": 720, "height": 220, "depth": 500, "travel": 450 },
+        { "id": "p-rack-1", "type": "rack", "bay": 1, "x": 950, "y": 650, "z": 30, "width": 180, "height": 220, "depth": 540, "travel": 520 }
+      ],
+      "notch": { "enabled": false, "side": "left", "y": 600, "height": 300, "width": 300, "depth": 350 },
+      "features": [],
+      "radii": [],
+      "callouts": {}
+    }
+  }
+}

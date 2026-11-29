@@ -9,6 +9,39 @@
   const $ = id => document.getElementById(id);
   const drawing = $('drawing');
   const storageKey = 'wardrobe-planner-v1';
+  const planNameKey = storageKey + '-imported-name';
+  const planPickerOptions = {
+    id: 'wardrobe-plan-json',
+    types: [{ description: 'Wardrobe plan', accept: { 'application/json': ['.json'] } }],
+  };
+  const pickerDatabase = new Promise((resolve, reject) => {
+    const request = window.indexedDB.open('wardrobe-planner-files', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('picker');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => resolve(null);
+  }).catch(() => null);
+  let lastPickerFile = pickerDatabase.then(db => db && new Promise(resolve => {
+    const request = db.transaction('picker').objectStore('picker').get('last-file');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+  })).catch(() => null);
+
+  async function pickerOptions() {
+    const file = await lastPickerFile;
+    return file ? { ...planPickerOptions, startIn: file } : planPickerOptions;
+  }
+
+  async function rememberPickerFile(file) {
+    lastPickerFile = Promise.resolve(file);
+    const db = await pickerDatabase;
+    if (!db) return;
+    await new Promise(resolve => {
+      const transaction = db.transaction('picker', 'readwrite');
+      transaction.oncomplete = transaction.onabort = resolve;
+      transaction.objectStore('picker').put(file, 'last-file');
+    }).catch(() => {});
+  }
   const viewNames = { front: 'Front elevation', side: 'Side elevation', iso: 'Isometric' };
   const ui = { view: 'front', side: 'left', selected: 'bay-0', bay: 0, travel: Object.create(null),
     full: false, snap: false, setup: false };
@@ -16,11 +49,13 @@
   let storageAvailable = true;
   let drag = null;
   let pendingImport = 0;
+  let importedName = '';
   try {
     const saved = localStorage.getItem(storageKey);
     if (saved) {
       try {
         plan = M.parseDocument(saved);
+        importedName = localStorage.getItem(planNameKey) ?? '';
       } catch {
         message('The browser draft could not be opened. A fresh template is shown.', true);
       }
@@ -39,7 +74,7 @@
       localStorage.setItem(storageKey, JSON.stringify(plan));
     } catch {
       storageAvailable = false;
-      message('Browser draft saving is unavailable. Use Export JSON to save the plan.', true);
+      message('Browser draft saving is unavailable. Use Save As to save the plan.', true);
     }
   }
 
@@ -122,8 +157,12 @@
     render();
   }
 
-  function numberField(name, caption, value, placeholder = '') {
-    return '<div class="field"><label for="field-' + name + '">' + caption + '</label>' +
+  function numberField(name, caption, value, placeholder = '', fitWidth = false) {
+    const label = '<label for="field-' + name + '">' + caption + '</label>';
+    const heading = fitWidth ? '<div class="field-heading">' + label +
+      '<button class="fit-width" type="button" data-action="fit-width" title="Fit to available bay width" aria-label="Fit to available bay width">' +
+      '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 3v10m12-10v10M4 8h8M6 6 4 8l2 2m4-4 2 2-2 2"/></svg></button></div>' : label;
+    return '<div class="field">' + heading +
       '<input type="number" step="1" name="' + name + '" id="field-' + name + '" value="' +
       (value ?? '') + '" placeholder="' + esc(placeholder) + '"' + (placeholder ? '' : ' required') + '></div>';
   }
@@ -153,13 +192,16 @@
   function partInspector(part) {
     const bayOptions = Object.fromEntries(current().bays.map((bay, i) => [i, bay.name || 'Bay ' + (i + 1)]));
     const num = (name, caption, placeholder) => numberField(name, caption, part[name], placeholder);
-    let fields = selectField('bay', 'Bay', bayOptions, part.bay, true);
+    let fields = '<div class="field wide"><label for="part-name">Name</label><input id="part-name" name="name" ' +
+      'maxlength="40" value="' + esc(part.name ?? '') + '"></div>' +
+      selectField('bay', 'Bay', bayOptions, part.bay, true);
     let note = '';
     if (M.isBox(part)) {
       const fraction = ui.travel[part.id] ?? 0;
       const distance = Math.round(fraction * part.travel);
       fields += num('x', 'Left edge X') + num('y', 'Bottom edge Y') + num('z', 'Front edge Z') +
-        num('width', 'Width') + num('height', 'Height') + num('depth', part.type === 'rack' ? 'Sleeve depth' : 'Depth') +
+        numberField('width', 'Width', part.width, '', part.type === 'drawer') +
+        num('height', 'Height') + num('depth', part.type === 'rack' ? 'Sleeve depth' : 'Depth') +
         num('travel', 'Maximum travel') +
         '<div class="field wide"><label for="pull-travel">Pull out · <output id="travel-value" for="pull-travel">' +
         distance + ' mm</output></label><input id="pull-travel" type="range" min="0" max="' + part.travel +
@@ -172,7 +214,8 @@
     } else {
       const [left, right] = M.partBounds(current(), { ...part, x1: null, x2: null });
       const endpoint = (key, caption, bound) => numberField(key, caption, part[key + 'Anchor'] ? null : part[key],
-        Number(bound.toFixed(1)) + (part[key + 'Anchor'] ? ' (attached)' : ' (bay edge)'));
+        Number(bound.toFixed(1)) + (part[key + 'Anchor'] ? ' (attached)' : ' (bay edge)'),
+        part.type === 'shelf' && key === 'x2');
       fields += endpoint('x1', 'Start X', left) + endpoint('x2', 'End X', right) + num('y', 'Height Y');
       fields += part.type === 'shelf' ? num('z1', 'Front Z') + num('z2', 'Back Z') : num('z', 'Depth Z');
       note = part.x1Anchor || part.x2Anchor ? 'Type an X coordinate to release a rail attachment.' :
@@ -185,7 +228,6 @@
     const { kind, index, part, feature, radius, key } = selection();
     const layout = current();
     const size = M.sizeOf(layout);
-    const thickness = M.thicknessOf(layout);
     $('cabinet-setup').hidden = !ui.setup;
     $('setup-button').setAttribute('aria-expanded', String(ui.setup));
     $('cabinet-button').setAttribute('aria-pressed', String(kind === 'cabinet'));
@@ -212,12 +254,14 @@
         numberField('width', 'Width in from side', n.width) + numberField('depth', 'Depth from front', n.depth),
         'All values are in mm. Use the surface height to line up with the bed.');
     } else if (kind === 'cabinet') {
+      const thickness = layout.thickness ?? M.defaultThickness;
       markup = inspector('Cabinet dimensions', 'Nominal size in mm',
         numberField('width', 'Width', size.width) + numberField('height', 'Height', size.height) +
         numberField('depth', 'Depth', size.depth) +
         numberField('internalThickness', 'Internal boards', thickness.internal) +
         numberField('edgeThickness', 'Cabinet edge boards', thickness.edge),
-        'Board thickness uses space inside the cabinet outline.');
+        layout.thickness ? 'Thickness changes the drawing appearance only.' :
+          'Apply to use the suggested 18 mm boards, or enter your own thicknesses.');
     } else if (kind === 'callout') {
       markup = inspector('Dimension callout', key.replace('-', ' '),
         numberField('offset', 'Drawing offset', layout.callouts?.[key] ?? Drawing.callouts[key]) +
@@ -313,7 +357,7 @@
       const open = i === ui.bay || openBays.has(String(i));
       return '<details data-group="' + i + '"' + (open ? ' open' : '') + '><summary>' +
         esc(bay.name || 'Bay ' + (i + 1)) + ' parts</summary><div>' +
-        parts.map(part => row(part.id, M.TYPES[part.type],
+        parts.map(part => row(part.id, part.name?.trim() || M.TYPES[part.type],
           part.type === 'divider' ? 'X ' + part.x : 'Y ' + part.y)).join('') + '</div></details>';
     }).join('');
     const labels = Object.entries(plan.layouts).map(([id, item]) =>
@@ -346,9 +390,37 @@
     drawing.style.setProperty('--side-min-width', side ? layout.bays.length * 275 + 'px' : '');
     const surface = drawing.parentElement;
     surface.classList.toggle('side-surface', side);
-    if (!side) surface.scrollLeft = 0;
     drawing.setAttribute('viewBox', drag?.viewBox ?? drawingViewBox(layout, ui.view));
   }
+
+  const zoomSlider = $('drawing-zoom');
+  const drawingSurface = drawing.parentElement;
+
+  function setZoom(value, clientX, clientY) {
+    const zoom = Math.max(Number(zoomSlider.min), Math.min(Number(zoomSlider.max), value));
+    const point = new DOMPoint(clientX, clientY).matrixTransform(drawing.getScreenCTM().inverse());
+    zoomSlider.value = zoom;
+    zoomSlider.setAttribute('aria-valuetext', zoom + '%');
+    $('zoom-level').value = zoom + '%';
+    drawingSurface.style.setProperty('--drawing-scale', zoom / 100);
+    const next = point.matrixTransform(drawing.getScreenCTM());
+    drawingSurface.scrollLeft += next.x - clientX;
+    drawingSurface.scrollTop += next.y - clientY;
+  }
+
+  zoomSlider.addEventListener('input', () => {
+    if (drag) cancelDrag();
+    const viewport = drawingSurface.getBoundingClientRect();
+    setZoom(zoomSlider.valueAsNumber, viewport.left + viewport.width / 2, viewport.top + viewport.height / 2);
+  });
+
+  drawingSurface.addEventListener('wheel', event => {
+    if (!event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    if (drag) return;
+    const zoom = zoomSlider.valueAsNumber - Math.sign(event.deltaY) * Number(zoomSlider.step);
+    setZoom(zoom, event.clientX, event.clientY);
+  }, { passive: false });
 
   function drawingViewBox(layout, view, count = layout.bays.length) {
     const offsets = layout.callouts ?? {};
@@ -413,6 +485,7 @@
       }
       const layout = { ...original, dividers: positions };
       delete layout.legacyPartition;
+      M.resizeBayParts(layout, original);
       ui.preview = null;
       if (commit(layout, 'Divider positions updated.')) render();
       else renderDrawing();
@@ -450,7 +523,7 @@
     $('layouts').querySelector('[aria-pressed="true"]')?.focus();
   }
 
-  function applyForm(form) {
+  function applyForm(form, fitWidth = false) {
     const target = selection();
     const { kind, index, part, key } = target;
     const data = new FormData(form);
@@ -478,8 +551,13 @@
     } else {
       const edited = { ...part, bay: numeric('bay') };
       for (const name of Object.keys(part)) {
-        if (name !== 'id' && name !== 'type' && name !== 'bay' && data.has(name)) edited[name] = numeric(name);
+        if (name !== 'id' && name !== 'type' && name !== 'bay' && name !== 'name' && data.has(name)) {
+          edited[name] = numeric(name);
+        }
       }
+      const name = data.get('name').trim();
+      if (name) edited.name = name;
+      else delete edited.name;
       if (part.type === 'rail') {
         for (const endpoint of ['x1', 'x2']) {
           edited[endpoint] = numeric(endpoint);
@@ -487,22 +565,22 @@
         }
       }
       if (M.isBox(part) && edited.bay !== part.bay && edited.x === part.x) {
-        const { edge } = M.thicknessOf(layout);
-        const [oldLeft] = M.clearBay(layout, part.bay);
-        const [a, b] = M.clearBay(layout, edited.bay);
-        const left = Math.ceil(a + (edited.bay ? 0 : edge));
-        const right = Math.floor(b - (edited.bay === layout.dividers.length ? edge : 0));
+        const [oldLeft] = M.bayBounds(layout, part.bay);
+        const [left, right] = M.bayBounds(layout, edited.bay);
         edited.x = Math.round(Math.max(left, Math.min(right - edited.width, left + part.x - oldLeft)));
       }
-      layout.parts[layout.parts.findIndex(item => item.id === part.id)] = edited;
+      const replacement = fitWidth ? M.fitPartWidth(layout, edited) : edited;
+      if (!replacement) return message('No available width at this height and depth in the selected bay.', true);
+      layout.parts[layout.parts.findIndex(item => item.id === part.id)] = replacement;
     }
+    if (kind === 'main' || kind === 'cabinet') M.resizeBayParts(layout, current());
     M.releaseRailAnchors(layout, current());
     if (commit(layout, 'Layout updated.')) {
       if (kind === 'part') ui.bay = numeric('bay');
       if (kind === 'notch') ui.side = layout.notch.side;
       ui.selected = nextSelection;
       render();
-      $('edit-form')?.querySelector('[type="submit"]')?.focus();
+      $('edit-form')?.querySelector(fitWidth ? '[data-action="fit-width"]' : '[type="submit"]')?.focus();
     } else renderDrawing();
   }
 
@@ -541,7 +619,12 @@
       choose(item.dataset.row);
       return;
     }
-    const action = event.target.dataset.action;
+    const actionButton = event.target.closest('[data-action]');
+    const action = actionButton?.dataset.action;
+    if (action === 'fit-width') {
+      if (actionButton.form.reportValidity()) applyForm(actionButton.form, true);
+      return;
+    }
     if (action) {
       const layout = structuredClone(current());
       const { feature, radius, key } = selection();
@@ -700,8 +783,7 @@
     layout.parts.push(part);
     if (layout.notch.enabled && M.validateLayout(layout)) {
       const [, , bottom, top] = M.partBounds(layout, part);
-      const edge = M.thicknessOf(layout).edge;
-      const offsets = [Math.floor(layout.notch.y - edge - top), Math.ceil(layout.notch.y + layout.notch.height + edge - bottom)]
+      const offsets = [layout.notch.y - top, layout.notch.y + layout.notch.height - bottom]
         .sort((a, b) => Math.abs(a) - Math.abs(b));
       for (const offset of offsets) {
         layout.parts[layout.parts.length - 1] = type === 'divider' ?
@@ -774,6 +856,7 @@
       }
       layout.parts[layout.parts.findIndex(item => item.id === part.id)] = moved;
     }
+    if (kind === 'main') M.resizeBayParts(layout, original);
     M.releaseRailAnchors(layout, original);
     return layout;
   }
@@ -786,20 +869,19 @@
     });
     if (M.isBox(part)) {
       const geometry = M.outlineGeometry(layout);
-      const { edge, internal } = M.thicknessOf(layout);
       for (const [i, [x1, x2]] of geometry.slices((c + d) / 2, e, f).entries()) {
-        if (Number.isInteger(x1)) add('x', x1 + edge, a, 'wall-left-' + i);
-        if (Number.isInteger(x2)) add('x', x2 - edge, b, 'wall-right-' + i);
+        if (Number.isInteger(x1)) add('x', x1, a, 'wall-left-' + i);
+        if (Number.isInteger(x2)) add('x', x2, b, 'wall-right-' + i);
       }
       for (const [i, wall] of layout.dividers.entries()) {
-        add('x', wall + internal / 2, a, 'divider-' + i + '-left');
-        add('x', wall - internal / 2, b, 'divider-' + i + '-right');
+        add('x', wall, a, 'divider-' + i + '-left');
+        add('x', wall, b, 'divider-' + i + '-right');
       }
       const walls = geometry.sections.filter(section => section.z1 < f && section.z2 > e)
         .flatMap(section => section.segments.filter(([start, end]) => start[1] === end[1] &&
           Math.min(start[0], end[0]) < b && Math.max(start[0], end[0]) > a));
       for (const [i, [start, end]] of walls.entries()) {
-        add('y', start[1] + (end[0] > start[0] ? edge : -edge), end[0] > start[0] ? c : d, 'wall-y-' + i);
+        add('y', start[1], end[0] > start[0] ? c : d, 'wall-y-' + i);
       }
     } else if (part.type === 'shelf' || part.type === 'rail') {
       for (const neighbour of layout.parts) {
@@ -897,27 +979,42 @@
   drawing.addEventListener('pointercancel', cancelDrag);
   drawing.addEventListener('lostpointercapture', cancelDrag);
 
-  $('export-button').addEventListener('click', () => {
+  $('export-button').addEventListener('click', async () => {
+    if (typeof window.showSaveFilePicker !== 'function') {
+      message('Save As needs a browser with a native file picker. Open the planner in Chrome or Edge.', true);
+      return;
+    }
     const json = new Blob([JSON.stringify(plan, null, 2) + '\n'], { type: 'application/json' });
-    const url = URL.createObjectURL(json);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'wardrobe-plan.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const handle = await window.showSaveFilePicker({
+        ...await pickerOptions(),
+        suggestedName: importedName || 'wardrobe-plan.json',
+      });
+      const remembered = rememberPickerFile(handle);
+      await json.stream().pipeTo(await handle.createWritable());
+      await remembered;
+      message('Saved ' + handle.name + '.');
+    } catch (error) {
+      if (error.name !== 'AbortError') message('Save failed. ' + error.message, true);
+    }
   });
-  $('import-button').addEventListener('click', () => $('import-file').click());
-  $('import-file').addEventListener('change', async event => {
-    const file = event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    const request = ++pendingImport;
+
+  async function importPlan(file, request) {
     try {
       const imported = M.parseDocument(await file.text());
       if (request !== pendingImport) return;
       if (drag) cancelDrag();
       ui.preview = null;
+      importedName = file.name;
       commitDocument(imported, 'Plan imported.');
+      if (storageAvailable) {
+        // An identical plan can be imported under a new filename without creating a history entry.
+        try {
+          localStorage.setItem(planNameKey, importedName);
+        } catch {
+          message('Plan imported. The filename could not be remembered after reopening.', true);
+        }
+      }
       ui.selected = 'bay-0';
       ui.bay = 0;
       ui.travel = Object.create(null);
@@ -926,6 +1023,26 @@
     } catch (error) {
       if (request === pendingImport) message('Import failed. ' + error.message, true);
     }
+  }
+
+  $('import-button').addEventListener('click', async () => {
+    if (typeof window.showOpenFilePicker !== 'function') {
+      $('import-file').click();
+      return;
+    }
+    const request = ++pendingImport;
+    try {
+      const [handle] = await window.showOpenFilePicker(await pickerOptions());
+      await rememberPickerFile(handle);
+      await importPlan(await handle.getFile(), request);
+    } catch (error) {
+      if (request === pendingImport && error.name !== 'AbortError') message('Import failed. ' + error.message, true);
+    }
+  });
+  $('import-file').addEventListener('change', event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (file) void importPlan(file, ++pendingImport);
   });
 
   function preparePrint(full, target = 'print-sheet') {

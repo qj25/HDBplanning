@@ -62,7 +62,7 @@ test('resizing preserves explicit positions and updates automatic spans and the 
   const layout = M.createDocument().layouts[3];
   layout.size = { width: 2000, height: 2800, depth: 700 };
   const shelf = layout.parts.find(part => part.type === 'shelf' && part.bay === 2);
-  assert.deepEqual(M.partBounds(layout, shelf).slice(0, 2), [1223, 1982]);
+  assert.deepEqual(M.partBounds(layout, shelf).slice(0, 2), [1214, 2000]);
   assert.equal(M.rackGeometry(layout.parts.find(part => part.type === 'rack'), 0, layout.size.depth).mountZ, 700);
   assert.equal(M.validateLayout(layout), '');
   layout.size.depth = 500;
@@ -100,7 +100,7 @@ test('outline rejects attached cuts that split the shell and radii that overrun 
 });
 
 
-test('full drawings use direct dimensions in all three views and show side bays separately', () => {
+test('full drawings use nominal dimensions, paint lower shelves first, and show side bays separately', () => {
   const { readFileSync } = require('node:fs');
   const { join } = require('node:path');
   const { runInNewContext } = require('node:vm');
@@ -111,9 +111,42 @@ test('full drawings use direct dimensions in all three views and show side bays 
   const drawer = M.makePart(layout, 'drawer', 0, 'drawer-check');
   layout.parts.push(drawer);
   layout.notch.enabled = true;
+  const lower = { ...M.makePart(layout, 'shelf', 0, 'lower-shelf'), y: 2050, z2: 350 };
+  const layered = structuredClone(layout);
+  layered.parts.push(lower);
+  layered.features = [
+    { id: 'mid-cut', kind: 'cut', edge: 'right', at: 1821, start: 700, end: 1000, offset: 100, z1: 0, z2: 400 },
+    { id: 'mid-extension', kind: 'extend', edge: 'right', at: 1821, start: 1200, end: 1400, offset: 100, z1: 0, z2: 400 },
+  ];
+  layered.parts.push({ ...M.makePart(layered, 'shelf', 2, 'far-bottom'), y: 500 });
+  layered.parts.push({ ...M.makePart(layered, 'shelf', 2, 'far-top'), y: 1600 });
+  layered.parts.push({ ...M.makePart(layered, 'shelf', 0, 'near-middle'), y: 1100 });
+  layered.parts.push({ ...M.makePart(layered, 'divider', 0, 'crossing-divider'), y1: 1000, y2: 1250 });
+  layered.parts.push({ ...M.makePart(layered, 'divider', 0, 'separate-divider'), y1: 2000, y2: 2100, z1: 400 });
+  const isometric = drawing.render(layered, { view: 'iso' });
+  assert.match(isometric, /data-select="lower-shelf"[\s\S]*data-select="starter-1"/);
+  assert.match(isometric, /data-select="far-bottom"[\s\S]*data-select="outline-mid-cut"[\s\S]*data-select="near-middle"[\s\S]*data-select="outline-mid-extension"[\s\S]*data-select="far-top"[\s\S]*data-select="lower-shelf"/);
+  assert.match(isometric, /class="piece iso-shelf"/);
+  const cut = [...isometric.matchAll(/data-select="outline-mid-cut"><polygon class="notch-edge (iso-cut(?:-lip)?)" points="([^"]+)"/g)];
+  const firstLip = cut.findIndex(face => face[1] === 'iso-cut-lip');
+  assert.ok(firstLip > 0 && cut.slice(firstLip).every(face => face[1] === 'iso-cut-lip'));
+  const points = face => face[2].split(' ').map(point => point.split(',').map(Number));
+  for (const lip of cut.slice(firstLip)) {
+    const upper = points(lip);
+    const floor = cut.slice(0, firstLip).map(points)
+      .find(face => face.every(([x], i) => x === upper[i][0]));
+    assert.ok(floor && upper.every(([, y], i) => y < floor[i][1]));
+  }
+  assert.match(isometric, /data-select="crossing-divider"[\s\S]*data-select="near-middle"[\s\S]*data-select="crossing-divider"/);
+  assert.equal(isometric.match(/data-select="separate-divider"/g).length, 1);
+  const thin = { ...layout, thickness: { internal: 0, edge: 0 } };
   for (const view of ['front', 'side', 'iso']) {
     const basic = drawing.render(layout, { view, side: 'left' });
     const full = drawing.render(layout, { view, side: 'left', full: true, selected: drawer.id });
+    const dimensionMarkup = /<(?:line|text) class="dimension[^"]*"[^>]*>(?:[^<]*<\/text>)?/g;
+    assert.deepEqual(full.match(dimensionMarkup), drawing.render(thin, {
+      view, side: 'left', full: true, selected: drawer.id,
+    }).match(dimensionMarkup));
     assert.ok(full.split('dimension-label').length > basic.split('dimension-label').length);
     assert.doesNotMatch(full, /NaN|Infinity|measure-dot|measure-number/);
     assert.match(full, /class="dimension extension"/);
@@ -150,4 +183,34 @@ test('many side elevations can be rendered in print rows while keeping scale and
   assert.match(row, /data-side-bay="15" transform="translate\(0 0\)"/);
   assert.match(row, /data-side-bay="17" transform="translate\(720 0\)"/);
   assert.doesNotMatch(row, /data-drag=/);
+});
+
+test('part names round-trip as hover text and front bay names sit above the cabinet', () => {
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const { runInNewContext } = require('node:vm');
+  const window = { WardrobeModel: M, WardrobeOutline: require('./outline.js') };
+  runInNewContext(readFileSync(join(__dirname, 'drawing.js'), 'utf8'), { window });
+  const drawing = window.WardrobeDrawing;
+  const document = M.createDocument();
+  const layout = document.layouts[3];
+  const rack = layout.parts.find(part => part.type === 'rack');
+  rack.name = 'Belts & ties';
+  layout.bays[0].name = 'Everyday clothes';
+  const saved = M.parseDocument(JSON.stringify(document)).layouts[3];
+  assert.equal(saved.parts.find(part => part.id === rack.id).name, rack.name);
+  for (const view of ['front', 'side']) {
+    const options = { view, side: 'left' };
+    const markup = drawing.render(saved, options);
+    assert.match(markup, /<title>Belts &amp; ties<\/title>/);
+    assert.doesNotMatch(markup, /<text[^>]*>(Belts &amp; ties|Pull-out)<\/text>/);
+    assert.doesNotMatch(drawing.render(saved, { ...options, interactive: false }), /Belts &amp; ties/);
+  }
+  const front = drawing.render(saved, { view: 'front' });
+  const headings = [...front.matchAll(/<text class="bay-label" x="[^"]+" y="([^"]+)"[^>]*>([^<]+)<\/text>/g)];
+  const cabinetTop = drawing.frame(saved, { view: 'front' }).project([0, M.sizeOf(saved).height, 0])[1];
+  assert.equal(headings.length, saved.bays.length);
+  assert.equal(headings[0][2], 'Everyday cl..');
+  assert.doesNotMatch(front, /textLength=/);
+  assert.ok(headings.every(([, y]) => Number(y) < cabinetTop));
 });

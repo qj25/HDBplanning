@@ -22,7 +22,7 @@
       <button id="undo" type="button" title="Undo (Ctrl or Command+Z)" disabled>Undo</button>
       <button id="redo" type="button" title="Redo (Ctrl or Command+Shift+Z)" disabled>Redo</button>
       <button id="import-button" type="button">Import JSON</button>
-      <button id="export-button" type="button">Export JSON</button>
+      <button id="export-button" type="button">Save As…</button>
       <button id="print-button" type="button">Print drawings</button>
       <input id="import-file" type="file" accept=".json,application/json" hidden>
     </div>
@@ -39,7 +39,9 @@
         <div class="parts-heading">
           <h2>Parts</h2>
           <button class="primary" id="add-button" type="button" aria-label="Add part" aria-haspopup="true"
-            aria-controls="parts-menu" aria-expanded="false"><span aria-hidden="true">+</span></button>
+            aria-controls="parts-menu" aria-expanded="false">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 10h12M10 4v12"/></svg>
+          </button>
         </div>
         <div class="stack" id="parts"></div>
         <div id="parts-menu" class="parts-menu" role="group" aria-label="Add part to selected bay" hidden></div>
@@ -66,8 +68,15 @@
         <label><input type="checkbox" id="snap"> Snap while dragging</label>
         <label><input type="checkbox" id="custom-pointer"> Custom pointer</label>
       </div>
-      <div class="drawing-surface">
-        <svg id="drawing" viewBox="0 0 720 630" role="img" aria-label="Dimensioned wardrobe drawing"></svg>
+      <div class="drawing-stage">
+        <div class="drawing-surface" tabindex="0" aria-label="Drawing viewport">
+          <svg id="drawing" viewBox="0 0 720 630" role="img" aria-label="Dimensioned wardrobe drawing"></svg>
+        </div>
+        <div class="drawing-zoom">
+          <label for="drawing-zoom">Zoom</label>
+          <input id="drawing-zoom" type="range" min="50" max="300" step="10" value="100" aria-valuetext="100%">
+          <output id="zoom-level" for="drawing-zoom">100%</output>
+        </div>
       </div>
       <div class="drawing-caption">
         <span id="drawing-hint">Drag a divider, shelf or rail to reposition it.</span>

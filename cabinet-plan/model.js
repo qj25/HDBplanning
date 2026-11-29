@@ -21,11 +21,6 @@
   const defaultThickness = { internal: 18, edge: 18 };
   const thicknessOf = layout => layout.thickness ?? { internal: 0, edge: 0 };
   const isBox = part => part.type === 'rack' || part.type === 'drawer';
-  const clearBay = (layout, bay) => {
-    const [left, right] = bayBounds(layout, bay);
-    const half = thicknessOf(layout).internal / 2;
-    return [left + (bay ? half : 0), right - (bay < layout.dividers.length ? half : 0)];
-  };
 
   function sizeOf(layout) {
     return layout.size ?? defaultSize;
@@ -58,20 +53,18 @@
   }
 
   function clearSpans(layout, bay, y1, y2, z1, z2, geometry) {
-    const edge = thicknessOf(layout).edge;
-    const [left, right] = clearBay(layout, bay);
-    if (!geometry && !edge) return [[left, right]];
-    const profile = geometry ?? outlineGeometry(layout);
+    const [left, right] = bayBounds(layout, bay);
+    if (!geometry) return [[left, right]];
+    const profile = geometry;
     if (profile.error) return [];
     const minimum = bay === 0 ? -Infinity : left;
     const maximum = bay === layout.dividers.length ? Infinity : right;
-    if (!edge && y1 === y2) {
+    if (y1 === y2) {
       return profile.slices(y1, z1, z2)
         .map(([a, b]) => [Math.max(minimum, a), Math.min(maximum, b)]).filter(([a, b]) => b >= a);
     }
-    const low = y1 - edge, high = y2 + edge;
-    const depth = sizeOf(layout).depth;
-    const front = Math.max(0, z1 - edge), back = Math.min(depth, z2 + edge);
+    const low = y1, high = y2;
+    const front = z1, back = z2;
     const sections = profile.sections.filter(s => front === back ? s.z1 <= front && s.z2 >= back :
       s.z1 < back && s.z2 > front);
     const ranges = sections.map(section => {
@@ -84,33 +77,30 @@
         probes.push(breaks[i - 1] + inset, breaks[i] - inset);
       }
       return probes.map(y => Outline.intervals(section, y)
-        .map(([a, b]) => [Math.max(minimum, a + edge), Math.min(maximum, b - edge)])
+        .map(([a, b]) => [Math.max(minimum, a), Math.min(maximum, b)])
         .filter(([a, b]) => b >= a)).reduce(intersectSpans);
     });
     if (!ranges.length) return [];
-    return !edge && front === back ? ranges.flat() : ranges.reduce(intersectSpans);
+    return front === back ? ranges.flat() : ranges.reduce(intersectSpans);
   }
 
   function usableSpan(layout, bay, y, z1, z2, geometry, y2 = y) {
     const [left] = bayBounds(layout, bay);
-    const { internal, edge } = thicknessOf(layout);
     const spans = clearSpans(layout, bay, y, y2, z1, z2, geometry);
-    const candidates = internal || edge ? spans :
-      spans.map(([a, b]) => [Math.ceil(a - 1e-7) || 0, Math.floor(b + 1e-7) || 0]);
+    const candidates = spans.map(([a, b]) => [Math.ceil(a - 1e-7) || 0, Math.floor(b + 1e-7) || 0]);
     return candidates.filter(([a, b]) => b > a)
       .sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] ?? [left, left];
   }
 
   function railSupports(layout, part, endpoint) {
     const sign = endpoint === 'x1' ? 1 : -1;
-    const half = thicknessOf(layout).internal / 2;
     const index = part.bay - Number(endpoint === 'x1');
     const main = layout.dividers[index];
-    const supports = main === undefined ? [] : [{ anchor: 'main-' + index, x: main + sign * half }];
+    const supports = main === undefined ? [] : [{ anchor: 'main-' + index, x: main }];
     for (const item of layout.parts) {
       if (item.type === 'divider' && item.bay === part.bay && part.y >= item.y1 && part.y <= item.y2 &&
           part.z >= item.z1 && part.z <= item.z2) {
-        supports.push({ anchor: item.id, x: item.x + sign * half });
+        supports.push({ anchor: item.id, x: item.x });
       }
     }
     return supports;
@@ -135,13 +125,53 @@
     }
   }
 
-  function partBounds(layout, part, geometry = hasCustomOutline(layout) || thicknessOf(layout).edge ?
+  function resizeBayParts(layout, original) {
+    const changed = layout.bays.map((_, bay) => {
+      const [left, right] = bayBounds(layout, bay);
+      const [oldLeft, oldRight] = bayBounds(original, bay);
+      return Number.isInteger(left) && Number.isInteger(right) && right - left >= MIN_BAY &&
+        (left !== oldLeft || right !== oldRight);
+    });
+    if (!changed.some(Boolean)) return;
+    const shaped = hasCustomOutline(layout) || layout.notch.enabled;
+    const oldGeometry = shaped ? outlineGeometry(original) : undefined;
+    const geometry = shaped ? outlineGeometry(layout) : undefined;
+    if (geometry?.error || oldGeometry?.error) return;
+
+    layout.parts = original.parts.map(part => {
+      if (!changed[part.bay]) return { ...part };
+      const [x1, x2, y1, y2, z1, z2] = partBounds(original, part, oldGeometry);
+      const openings = (plan, outline) => clearSpans(plan, part.bay, y1, y2, z1, z2, outline)
+        .map(([a, b]) => [Math.ceil(a - 1e-7), Math.floor(b + 1e-7)]);
+      const previous = openings(original, oldGeometry).find(([a, b]) => a <= x1 && x2 <= b && a < b);
+      const [bayLeft, bayRight] = bayBounds(layout, part.bay);
+      const [oldLeft, oldRight] = bayBounds(original, part.bay);
+      const center = bayLeft + ((x1 + x2) / 2 - oldLeft) * (bayRight - bayLeft) / (oldRight - oldLeft);
+      const distance = ([a, b]) => Math.max(a - center, center - b, 0);
+      const next = openings(layout, geometry)
+        .filter(([a, b]) => b - a >= (part.type === 'divider' ? 2 : 1))
+        .sort((a, b) => distance(a) - distance(b))[0];
+      if (!previous || !next) return { ...part };
+
+      const [a, b] = previous, [left, right] = next;
+      const scale = x => Math.round(left + (x - a) * (right - left) / (b - a));
+      if (part.type === 'divider') {
+        return { ...part, x: Math.max(left + 1, Math.min(right - 1, scale(part.x))) };
+      }
+      const start = Math.min(right - 1, scale(x1));
+      const end = Math.max(start + 1, scale(x2));
+      if (isBox(part)) return { ...part, x: start, width: end - start };
+      return { ...part, x1: part.x1 === null || part.x1Anchor ? part.x1 : start,
+        x2: part.x2 === null || part.x2Anchor ? part.x2 : end };
+    });
+  }
+
+  function partBounds(layout, part, geometry = hasCustomOutline(layout) || layout.notch.enabled ?
     outlineGeometry(layout) : undefined) {
-    const half = thicknessOf(layout).internal / 2;
     switch (part.type) {
       case 'shelf': {
-        const [a, b] = usableSpan(layout, part.bay, part.y - half, part.z1, part.z2, geometry, part.y + half);
-        return [part.x1 ?? a, part.x2 ?? b, part.y - half, part.y + half, part.z1, part.z2];
+        const [a, b] = usableSpan(layout, part.bay, part.y, part.z1, part.z2, geometry);
+        return [part.x1 ?? a, part.x2 ?? b, part.y, part.y, part.z1, part.z2];
       }
       case 'rail': {
         const [a, b] = usableSpan(layout, part.bay, part.y, part.z, part.z, geometry);
@@ -149,7 +179,7 @@
           part.y, part.y, part.z, part.z];
       }
       case 'divider':
-        return [part.x - half, part.x + half, part.y1, part.y2, part.z1, part.z2];
+        return [part.x, part.x, part.y1, part.y2, part.z1, part.z2];
       case 'rack':
       case 'drawer':
         return [part.x, part.x + part.width, part.y, part.y + part.height, part.z, part.z + part.depth];
@@ -178,14 +208,12 @@
 
   function makePart(layout, type, bay, id) {
     const { height, depth } = sizeOf(layout);
-    const { internal, edge } = thicknessOf(layout);
-    const [a, b] = clearBay(layout, bay);
-    const left = Math.ceil(a + (bay ? 0 : edge)), right = Math.floor(b - (bay === layout.dividers.length ? edge : 0));
-    const bottom = edge, top = height - edge;
+    const [left, right] = bayBounds(layout, bay);
+    const bottom = 0, top = height;
     const base = { id, type, bay };
     switch (type) {
       case 'shelf':
-        return { ...base, x1: null, x2: null, y: Math.max(Math.ceil(bottom + internal / 2), Math.min(Math.floor(top - internal / 2), 1300)), z1: 0, z2: depth };
+        return { ...base, x1: null, x2: null, y: Math.min(top, 1300), z1: 0, z2: depth };
       case 'rail':
         return { ...base, x1: null, x2: null, y: Math.max(bottom, Math.min(top, 1720)), z: Math.min(depth, 300) };
       case 'divider':
@@ -277,26 +305,17 @@
         !railSupports(layout, part, endpoint).some(support => support.anchor === part[endpoint + 'Anchor']))) {
       return 'A clothes rail attachment must meet a vertical divider in its column.';
     }
-    const { internal, edge } = thicknessOf(layout);
-    const [bayLeft, bayRight] = clearBay(layout, part.bay);
-    const minX = part.bay === 0 && geometry ? left : bayLeft + (part.bay === 0 ? edge : 0);
-    const maxX = part.bay === layout.dividers.length && geometry ? right :
-      bayRight - (part.bay === layout.dividers.length ? edge : 0);
     const hasHeight = part.type === 'divider' || isBox(part);
     const [bottom, top] = geometry ? geometry.bounds.slice(2) : [0, cabinetHeight];
-    if (y1 < bottom + edge || y2 > top - edge || y2 < y1 + Number(hasHeight)) {
-      return name + ' needs a Y position and height within ' + (bottom + edge) + '–' + (top - edge) + ' mm.';
+    if (y1 < bottom || y2 > top || y2 < y1 + Number(hasHeight)) {
+      return name + ' needs a Y position and height within ' + bottom + '–' + top + ' mm.';
     }
-    if (x1 < minX || x2 > maxX || (part.type === 'divider' ?
-        !internal && (x1 === minX || x2 === maxX) : x2 <= x1)) {
-      return name + ' must fit within Bay ' + (part.bay + 1) + ' (' + minX + '–' + maxX + ' mm).';
+    if (x1 < left || x2 > right || (part.type === 'divider' ?
+        x1 === left || x2 === right : x2 <= x1)) {
+      return name + ' must fit within Bay ' + (part.bay + 1) + ' (' + left + '–' + right + ' mm).';
     }
     if (!inside(z1, 0, depth) || !inside(z2, z1 + Number(part.type !== 'rail'), depth)) {
       return name + ' needs a Z position and depth within 0–' + depth + ' mm.';
-    }
-    if (isBox(part) && (part.width <= 2 * internal || part.height <= (part.type === 'drawer' ? internal : 2 * internal) ||
-        part.depth <= (part.type === 'drawer' ? 2 * internal : 0))) {
-      return name + ' needs enough space for its boards.';
     }
     if (part.type === 'rack') {
       const rack = rackGeometry(part, 1, depth);
@@ -310,9 +329,7 @@
     if (!geometry && layout.notch.enabled && overlap([x1, x2, y1, y2, z1, z2], notchBox(layout.notch, width))) {
       return 'The notch intersects the ' + name.toLowerCase() + ' in Bay ' + (part.bay + 1) + '.';
     }
-    if (geometry && (edge ?
-        !clearSpans(layout, part.bay, y1, y2, z1, z2, geometry).some(([a, b]) => a <= x1 + 1e-7 && b >= x2 - 1e-7) :
-        !geometry.contains([x1, x2, y1, y2, z1, z2]))) {
+    if (geometry && !geometry.contains([x1, x2, y1, y2, z1, z2])) {
       const surface = layout.notch.enabled && !hasCustomOutline(layout) ? 'The notch' : 'The outline';
       return surface + ' intersects the ' + name.toLowerCase() + ' in Bay ' + (part.bay + 1) + '.';
     }
@@ -343,11 +360,6 @@
         return 'Keep dividers in order and leave at least ' + min + ' mm in each column.';
       }
     }
-    const noOpening = layout.bays.some((_, i) => {
-      const [left, right] = clearBay(layout, i);
-      return right - left <= edge * (Number(i === 0) + Number(i === count - 1));
-    });
-    if (2 * edge >= height || noOpening) return 'Board thickness leaves no clear opening in a column.';
     for (const bay of layout.bays) {
       if (!bay || typeof bay.name !== 'string' || bay.name.length > 40 ||
           !Object.hasOwn(OWNERS, bay.owner)) return 'Each bay needs a valid name and assignment.';
@@ -373,7 +385,7 @@
           !['front-width', 'front-height', 'side-depth', 'side-height'].includes(id) || !inside(value, -340, 340)))) {
       return 'Dimension callout offsets must be whole numbers between -340 and 340.';
     }
-    const geometry = hasCustomOutline(layout) || edge ? outlineGeometry(layout) : undefined;
+    const geometry = hasCustomOutline(layout) || layout.notch.enabled ? outlineGeometry(layout) : undefined;
     if (geometry?.error) return geometry.error;
     for (const part of layout.parts) {
       if (!part || !Object.hasOwn(TYPES, part.type) || !inside(part.bay, 0, count - 1) ||
@@ -381,10 +393,36 @@
         return 'The layout contains an invalid or duplicate part.';
       }
       ids.add(part.id);
+      if (part.name !== undefined && (typeof part.name !== 'string' || part.name.length > 40)) {
+        return 'Enter a part name up to 40 characters.';
+      }
       const error = validatePart(layout, part, geometry);
       if (error) return error;
     }
     return '';
+  }
+
+  function fitPartWidth(layout, part) {
+    const geometry = outlineGeometry(layout);
+    const [left, right] = bayBounds(layout, part.bay);
+    const [x1, x2, y1, y2, z1, z2] = partBounds(layout, part, geometry);
+    const center = (x1 + x2) / 2;
+    let openings = intersectSpans(clearSpans(layout, part.bay, y1, y2, z1, z2, geometry), [[left, right]]);
+    const intersects = (a, b, c, d) => a === b && c === d ? a === c : a < d && c < b;
+    for (const other of layout.parts) {
+      if (other.id === part.id) continue;
+      const [a, b, low, high, front, back] = partBounds(layout, other, geometry);
+      if (!intersects(y1, y2, low, high) || !intersects(z1, z2, front, back)) continue;
+      openings = openings.flatMap(([start, end]) => b <= start || a >= end ? [[start, end]] :
+        [[start, a], [b, end]].filter(([lo, hi]) => hi > lo));
+    }
+    const best = openings.map(([start, end]) => [Math.ceil(start - 1e-7), Math.floor(end + 1e-7)])
+      .filter(([start, end]) => end > start)
+      .sort(([a, b], [c, d]) => (d - c) - (b - a) ||
+        Math.abs((a + b) / 2 - center) - Math.abs((c + d) / 2 - center))[0];
+    if (!best) return null;
+    const [start, end] = best;
+    return part.type === 'shelf' ? { ...part, x1: start, x2: end } : { ...part, x: start, width: end - start };
   }
 
   function parseDocument(text) {
@@ -452,7 +490,7 @@
       if (previous >= 0) keptAssignments.add(previous);
       return previous < 0 ? { name: '', owner: 'none' } : { ...source.bays[previous] };
     });
-    const geometry = hasCustomOutline(source) || thicknessOf(source).edge ? outlineGeometry(source) : undefined;
+    const geometry = hasCustomOutline(source) || source.notch.enabled ? outlineGeometry(source) : undefined;
     const conflicts = [];
     const changes = [];
     for (const [i, part] of source.parts.entries()) {
@@ -482,14 +520,14 @@
         }
       }
     }
+    const preview = { ...layout, parts: [] };
+    if (conflicts.length) return { preview, error: 'Move the proposed divider or reposition these parts: ' + conflicts.join(', ') + '.' };
     releaseRailAnchors(layout, source);
     for (const [i, part] of source.parts.entries()) {
       const [a, b] = partBounds(source, part, geometry);
       const [newA, newB] = partBounds(layout, layout.parts[i], geometry);
       if (a !== newA || b !== newB) changes.push(TYPES[part.type] + ' in Bay ' + (part.bay + 1));
     }
-    const preview = { ...layout, parts: [] };
-    if (conflicts.length) return { preview, error: 'Move the proposed divider or reposition these parts: ' + conflicts.join(', ') + '.' };
     if (changes.length && !acceptSpanChanges) return { preview,
       error: 'Review and accept span changes for: ' + changes.join(', ') + '.' };
     const assignments = source.bays.flatMap((bay, i) =>
@@ -500,8 +538,9 @@
     return error ? { preview, error } : { layout, review };
   }
 
-  const model = { W, H, D, TYPES, OWNERS, bayBounds, notchBox, partBounds,
-    rackGeometry, drawerBounds, isBox, thicknessOf, clearBay, railSupports, releaseRailAnchors, makePart, createDocument, validateLayout, parseDocument, sizeOf, outlineGeometry,
+  const model = { W, H, D, TYPES, OWNERS, bayBounds, notchBox, partBounds, defaultThickness, fitPartWidth,
+    rackGeometry, drawerBounds, isBox, thicknessOf, railSupports, releaseRailAnchors, resizeBayParts,
+    makePart, createDocument, validateLayout, parseDocument, sizeOf, outlineGeometry,
     shapeEdits, hasCustomOutline, usableSpan, repartition, validatePart, MIN_BAY };
   if (typeof module === 'object') module.exports = model;
   else window.WardrobeModel = model;

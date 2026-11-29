@@ -1,0 +1,371 @@
+{
+  "version": 2,
+  "active": 3,
+  "layouts": {
+    "3": {
+      "dividers": [
+        607,
+        1214
+      ],
+      "bays": [
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        }
+      ],
+      "parts": [
+        {
+          "id": "starter-1",
+          "type": "shelf",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-2",
+          "type": "rail",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 1920,
+          "z": 300
+        },
+        {
+          "id": "starter-3",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-8",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-9",
+          "type": "rail",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1920,
+          "z": 300
+        },
+        {
+          "id": "starter-10",
+          "type": "rack",
+          "bay": 2,
+          "x": 1235,
+          "y": 18,
+          "width": 263,
+          "height": 782,
+          "z": 0,
+          "depth": 575,
+          "travel": 550
+        },
+        {
+          "id": "part-mx0kip1z-qef46ky",
+          "type": "drawer",
+          "bay": 1,
+          "x": 616,
+          "y": 18,
+          "z": 0,
+          "width": 589,
+          "height": 220,
+          "depth": 500,
+          "travel": 500
+        },
+        {
+          "id": "part-mx0kk0ul-abpi3mk",
+          "type": "drawer",
+          "bay": 0,
+          "x": 18,
+          "y": 20,
+          "z": 0,
+          "width": 580,
+          "height": 320,
+          "depth": 500,
+          "travel": 500
+        },
+        {
+          "id": "part-mx0kkdqn-frnzxk5",
+          "type": "drawer",
+          "bay": 0,
+          "x": 18,
+          "y": 345,
+          "z": 0,
+          "width": 580,
+          "height": 220,
+          "depth": 500,
+          "travel": 500
+        },
+        {
+          "id": "part-mx0lh9ub-6u48i42",
+          "type": "rail",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 1920,
+          "z": 300
+        },
+        {
+          "id": "part-mx0lp4sc-hq0xe5d",
+          "type": "rail",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 1153,
+          "z": 300
+        }
+      ],
+      "notch": {
+        "enabled": false,
+        "side": "left",
+        "y": 600,
+        "height": 300,
+        "width": 300,
+        "depth": 350
+      },
+      "size": {
+        "width": 1821,
+        "height": 2600,
+        "depth": 600
+      },
+      "features": [
+        {
+          "id": "feature-mx0k6de7-2dne9ua",
+          "kind": "cut",
+          "edge": "right",
+          "at": 1821,
+          "start": 480,
+          "end": 800,
+          "offset": 300,
+          "z1": 0,
+          "z2": 600
+        }
+      ],
+      "radii": [],
+      "callouts": {},
+      "thickness": {
+        "internal": 18,
+        "edge": 18
+      }
+    },
+    "4": {
+      "dividers": [
+        455,
+        910,
+        1366
+      ],
+      "bays": [
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        }
+      ],
+      "parts": [
+        {
+          "id": "starter-1",
+          "type": "shelf",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-2",
+          "type": "rail",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 1720,
+          "z": 300
+        },
+        {
+          "id": "starter-3",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-4",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 420,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-5",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 820,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-6",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 1390,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-7",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 1750,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-8",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-9",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 420,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-10",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 820,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-11",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1390,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-12",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1750,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-13",
+          "type": "shelf",
+          "bay": 3,
+          "x1": null,
+          "x2": null,
+          "y": 2110,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "starter-14",
+          "type": "rail",
+          "bay": 3,
+          "x1": null,
+          "x2": null,
+          "y": 1720,
+          "z": 300
+        },
+        {
+          "id": "starter-15",
+          "type": "rack",
+          "bay": 1,
+          "x": 592,
+          "y": 1030,
+          "width": 180,
+          "height": 240,
+          "z": 0,
+          "depth": 575,
+          "travel": 550
+        }
+      ],
+      "notch": {
+        "enabled": false,
+        "side": "left",
+        "y": 600,
+        "height": 300,
+        "width": 300,
+        "depth": 350
+      },
+      "size": {
+        "width": 1821,
+        "height": 2600,
+        "depth": 600
+      },
+      "features": [],
+      "radii": [],
+      "callouts": {},
+      "thickness": {
+        "internal": 18,
+        "edge": 18
+      }
+    }
+  }
+}

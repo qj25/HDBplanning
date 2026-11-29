@@ -3,6 +3,41 @@ const assert = require('node:assert/strict');
 const model = require('./model.js');
 const { createDocument, bayBounds, notchBox, rackGeometry, validateLayout, parseDocument, partBounds } = model;
 
+test('resizing existing bays scales their parts and preserves rail attachments', () => {
+  const original = createDocument().layouts[3];
+  original.dividers = [600, 1200];
+  original.parts = [
+    { ...model.makePart(original, 'drawer', 0, 'drawer'), x: 0, width: 600, name: 'Shoes' },
+    { ...model.makePart(original, 'rack', 1, 'rack'), x: 750, width: 300 },
+    { ...model.makePart(original, 'divider', 1, 'support'), x: 900 },
+    { ...model.makePart(original, 'rail', 1, 'rail'), y: 1200, x1Anchor: 'main-0', x2Anchor: 'support' },
+    { ...model.makePart(original, 'shelf', 0, 'shelf'), x1: 150 },
+    model.makePart(original, 'shelf', 2, 'other'),
+  ];
+  const layout = { ...original, dividers: [800, 1200] };
+  model.resizeBayParts(layout, original);
+  const [drawer, rack, divider, rail, shelf, other] = layout.parts;
+  assert.deepEqual(drawer, { ...original.parts[0], width: 800 });
+  assert.deepEqual(rack, { ...original.parts[1], x: 900, width: 200 });
+  assert.equal(divider.x, 1000);
+  assert.deepEqual(rail, original.parts[3]);
+  assert.deepEqual(partBounds(layout, rail).slice(0, 2), [800, 1000]);
+  assert.deepEqual(shelf, { ...original.parts[4], x1: 200 });
+  assert.deepEqual(other, original.parts[5]);
+  assert.equal(original.parts[0].width, 600);
+  assert.equal(validateLayout(layout), '');
+});
+
+test('a drawer fitted against a notch follows the new clear opening', () => {
+  const original = createDocument().layouts[3];
+  original.notch.enabled = true;
+  original.parts = [{ ...model.makePart(original, 'drawer', 0, 'drawer'), y: 650, x: 300, width: 307 }];
+  const layout = { ...original, dividers: [500, original.dividers[1]] };
+  model.resizeBayParts(layout, original);
+  assert.deepEqual(partBounds(layout, layout.parts[0]).slice(0, 2), [300, 500]);
+  assert.equal(validateLayout(layout), '');
+});
+
 test('presets have the specified widths, separate edits and valid geometry', () => {
   const { layouts } = createDocument();
   assert.deepEqual(layouts[3].dividers, [607, 1214]);
@@ -32,7 +67,7 @@ test('boundary contact is allowed, occupied notch volume is rejected, and Z matt
   const layout = createDocument().layouts[3];
   layout.notch.enabled = true;
   delete layout.thickness; // A stored layout from before board thickness was added.
-  const shelf = { id: 'edge', type: 'shelf', bay: 0, x1: null, x2: null, y: 600, z1: 0, z2: 600 };
+  const shelf = { id: 'edge', type: 'shelf', bay: 0, x1: 0, x2: null, y: 600, z1: 0, z2: 600 };
   layout.parts.push(shelf);
   assert.equal(validateLayout(layout), '');
   shelf.y = 700;
@@ -47,7 +82,7 @@ test('automatic spans follow bay changes, custom spans constrain divider movemen
   const layout = createDocument().layouts[3];
   const part = layout.parts.find(p => p.bay === 0 && p.type === 'shelf');
   layout.dividers[0] = 650;
-  assert.deepEqual(partBounds(layout, part).slice(0, 2), [18, 641]);
+  assert.deepEqual(partBounds(layout, part).slice(0, 2), [0, 650]);
   part.x2 = 630;
   layout.dividers[0] = 610;
   assert.match(validateLayout(layout), /shelf.*bay 1/i);
@@ -85,7 +120,7 @@ test('import rejects part IDs reserved for built-in drawing selections', () => {
 });
 
 
-test('thickness stays inside the outside profile and accounts for cut-ins and extensions', () => {
+test('changing thickness leaves the nominal outline and part bounds unchanged', () => {
   const layout = createDocument().layouts[3];
   const shelf = layout.parts.find(p => p.type === 'shelf' && p.bay === 0);
   shelf.y = 720;
@@ -95,13 +130,13 @@ test('thickness stays inside the outside profile and accounts for cut-ins and ex
   ];
   assert.equal(validateLayout(layout), '');
   const envelope = model.outlineGeometry(layout).bounds;
-  assert.deepEqual(partBounds(layout, shelf), [318, 598, 711, 729, 0, 600]);
+  assert.deepEqual(partBounds(layout, shelf), [300, 607, 720, 720, 0, 600]);
   Object.assign(layout.thickness, { edge: 25, internal: 20 });
   assert.deepEqual(model.outlineGeometry(layout).bounds, envelope);
-  assert.deepEqual(partBounds(layout, shelf), [325, 597, 710, 730, 0, 600]);
+  assert.deepEqual(partBounds(layout, shelf), [300, 607, 720, 720, 0, 600]);
 
   shelf.y = 20;
-  assert.match(validateLayout(layout), /position and height/i);
+  assert.equal(validateLayout(layout), '');
 });
 
 test('older v2 files retain thin panels and unchanged spans across export and import', () => {
@@ -117,7 +152,34 @@ test('older v2 files retain thin panels and unchanged spans across export and im
   assert.deepEqual(derived.layout.thickness, { internal: 18, edge: 18 });
   assert.equal(first.thickness, undefined);
   derived.layout.thickness.internal = 19;
-  assert.equal(partBounds(derived.layout, derived.layout.parts[0])[1], 597.5);
+  assert.equal(partBounds(derived.layout, derived.layout.parts[0])[1], 607);
+});
+
+test('visual thickness may overlap between shelves and cabinet edges', () => {
+  const layout = createDocument().layouts[3];
+  const shelf = model.makePart(layout, 'shelf', 0, 'low');
+  layout.parts = [{ ...shelf, y: 0 }, { ...shelf, id: 'next', y: 10 }];
+  const before = layout.parts.map(part => partBounds(layout, part));
+  layout.thickness = { internal: 200, edge: 1290 };
+  assert.equal(validateLayout(layout), '');
+  assert.deepEqual(layout.parts.map(part => partBounds(layout, part)), before);
+});
+
+test('fit width uses the widest opening clear of a notch and a short divider', () => {
+  const layout = createDocument().layouts[3];
+  layout.notch.enabled = true;
+  const shelf = { ...model.makePart(layout, 'shelf', 0, 'fit-shelf'), y: 750, x1: 310, x2: 350 };
+  const divider = { ...model.makePart(layout, 'divider', 0, 'obstacle'), x: 400, y1: 650, y2: 800 };
+  layout.parts = [shelf, divider];
+  const fitted = model.fitPartWidth(layout, shelf);
+  assert.deepEqual(fitted, { ...shelf, x1: 400, x2: 607 });
+  assert.equal(validateLayout({ ...layout, parts: [fitted, divider] }), '');
+
+  const drawer = { ...model.makePart(layout, 'drawer', 0, 'fit-drawer'), y: 550, x: 320, width: 50 };
+  layout.parts = [drawer, divider];
+  const fittedDrawer = model.fitPartWidth(layout, drawer);
+  assert.deepEqual(fittedDrawer, { ...drawer, x: 400, width: 207 });
+  assert.equal(validateLayout({ ...layout, parts: [fittedDrawer, divider] }), '');
 });
 
 test('rails stay attached to a divider across edits and export, and detach if it is removed', () => {
@@ -127,20 +189,20 @@ test('rails stay attached to a divider across edits and export, and detach if it
   layout.parts.push({ ...model.makePart(layout, 'divider', 0, 'support'), x: 395, y2: rail.y + 100 });
   rail.x2Anchor = 'support';
   assert.equal(validateLayout(layout), '');
-  assert.equal(partBounds(layout, rail)[1], 386);
+  assert.equal(partBounds(layout, rail)[1], 395);
   const restored = parseDocument(JSON.stringify(document)).layouts[3];
   const attached = restored.parts.find(p => p.id === rail.id);
   restored.parts.find(p => p.id === 'support').x += 50;
-  assert.equal(partBounds(restored, attached)[1], 436);
+  assert.equal(partBounds(restored, attached)[1], 445);
   const previous = structuredClone(restored);
   restored.parts = restored.parts.filter(p => p.id !== 'support');
   model.releaseRailAnchors(restored, previous);
   assert.equal(attached.x2Anchor, undefined);
-  assert.equal(partBounds(restored, attached)[1], 436);
+  assert.equal(partBounds(restored, attached)[1], 445);
   assert.equal(validateLayout(restored), '');
   attached.x2Anchor = 'main-0';
   restored.dividers[0] += 10;
-  assert.equal(partBounds(restored, attached)[1], 608);
+  assert.equal(partBounds(restored, attached)[1], 617);
 });
 
 test('the drawer saves closed geometry and projects the configured travel', () => {
@@ -154,5 +216,5 @@ test('the drawer saves closed geometry and projects the configured travel', () =
   assert.deepEqual(extended.slice(0, 4), closed.slice(0, 4));
   assert.deepEqual(extended.slice(4), closed.slice(4).map(z => z - drawer.travel));
   drawer.height = 18;
-  assert.match(validateLayout(layout), /enough space for its boards/i);
+  assert.equal(validateLayout(layout), '');
 });

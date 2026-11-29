@@ -171,7 +171,7 @@
     const custom = M.hasCustomOutline(layout);
     const geometry = custom ? options.profile ?? M.outlineGeometry(layout) : null;
     const profile = options.profile ?? geometry ?? (edgeThickness ? M.outlineGeometry(layout) : null);
-    const partGeometry = custom || edgeThickness ? profile : undefined;
+    const partGeometry = geometry ?? (layout.notch.enabled ? profile ?? M.outlineGeometry(layout) : null);
     const projection = options.projection ?? frame(layout, options, geometry);
     const { project: p, scale } = projection;
     const [leftEdge, rightEdge, bottomEdge, topEdge] = geometry?.bounds ?? [0, W, 0, H];
@@ -180,11 +180,13 @@
       return '<' + tag + ' class="' + cls + '" points="' + points.map(point => token(p(point))).join(' ') + '"/>';
     };
     const edge = (a, b, cls) => line(p(a), p(b), cls);
+    const partNames = new Map(layout.parts.map(part => [part.id, part.name?.trim()]));
     function group(id, drag, content, hit = '') {
       const interactions = interactive ? ' data-select="' + escape(id) + '"' +
         (view === 'front' && drag ? ' data-drag="' + drag + '"' : '') : '';
+      const name = interactive ? partNames.get(id) : '';
       return '<g class="' + (selected === id ? 'selected' : '') + '"' + interactions + '>' +
-        content + (interactive ? hit : '') + '</g>';
+        (name ? '<title>' + escape(name) + '</title>' : '') + content + (interactive ? hit : '') + '</g>';
     }
 
     const notch = layout.notch;
@@ -321,18 +323,13 @@
       for (const [i, bay] of layout.bays.entries()) {
         const [left, right] = bayBounds(layout, i);
         const width = right - left;
-        const [cx, cy] = p([(left + right) / 2, 95, 0]);
-        const [clearLeft, clearRight] = M.clearBay(layout, i);
-        const openingLeft = clearLeft + (i ? 0 : edgeThickness);
-        const openingRight = clearRight - (i === layout.dividers.length ? edgeThickness : 0);
-        measure([openingLeft, bottomEdge, 0], [openingRight, bottomEdge, 0], 25,
-          'column-' + i, width === openingRight - openingLeft ? width : undefined);
-        if (width > 175) {
-          const text = bay.name.trim() || 'Bay ' + (i + 1);
-          const max = Math.max(4, Math.floor(width * scale / 7));
-          const display = text.length > max ? text.slice(0, max - 1) + '…' : text;
-          bayLabels += group('bay-' + i, '', label(cx, cy, display, 'bay-label'));
-        }
+        const [cx, cy] = p([(left + right) / 2, topEdge, 0]);
+        measure([left, bottomEdge, 0], [right, bottomEdge, 0], 25, 'column-' + i, width);
+        const name = bay.name.trim() || 'Bay ' + (i + 1);
+        const characters = Array.from(name);
+        const max = Math.max(2, Math.floor((width * scale - 8) / 7));
+        const display = characters.length > max ? characters.slice(0, max - 2).join('') + '..' : name;
+        bayLabels += group('bay-' + i, '', label(cx, cy - 14, display, 'bay-label'));
       }
     }
     if (view === 'side') {
@@ -340,9 +337,9 @@
       if (first) dimensions += overall('side-depth', [0, topEdge, 0], [0, topEdge, D], D + ' D');
       dimensions += label(p([0, 0, 0])[0], 560, 'Front', 'drawing-label') +
         label(p([0, 0, D])[0], 560, 'Back', 'drawing-label');
-      const name = layout.bays[bay].name.trim();
+      const name = layout.bays[bay].name.trim() || 'Bay ' + (bay + 1);
       bayLabels += group('bay-' + bay, '', label(SIDE_WIDTH / 2, 28,
-        'Bay ' + (bay + 1) + (name ? ' · ' + (name.length > 23 ? name.slice(0, 22) + '…' : name) : ''), 'side-title'));
+        name, 'side-title'));
     }
     if (view === 'front' || view === 'side' && bay === 0) {
       dimensions += overall(view + '-height', [leftEdge, bottomEdge, 0], [leftEdge, topEdge, 0],
@@ -378,20 +375,13 @@
           dimensions += label(x, y, 'Far side', 'drawing-label notch-label');
         }
       } else {
-        const surfaces = [
-          [rectXZ(nx1, nx2, 0, depth, ny1), 'notch-edge notch-surface'],
-          [rectXZ(nx1, nx2, 0, depth, ny2), 'notch-edge notch-face'],
-          [rectYZ(ny1, ny2, 0, depth, recessEdge), 'notch-edge notch-face'],
-        ];
-        if (!cutAtBack) surfaces.push([rectXY(nx1, nx2, ny1, ny2, depth), 'notch-edge notch-face']);
-        cut = group('notch', '', surfaces.map(([face, cls]) => shape(face, cls)).join(''));
         measure([nx1, ny1, 0], [nx2, ny1, 0], 14, 'notch-width');
         measure([recessEdge, ny1, 0], [recessEdge, ny2, 0], 15, 'notch-height');
         measure([recessEdge, ny1, 0], [recessEdge, ny1, depth], -18, 'notch-depth');
       }
     }
 
-    const dividers = view === 'side' ? '' : layout.dividers.map((x, i) => {
+    const dividers = view !== 'front' ? '' : layout.dividers.map((x, i) => {
       if (geometry) {
         let content = '', hits = '';
         for (const section of geometry.sections) {
@@ -406,8 +396,8 @@
         }
         return group('main-' + i, 'x', content, hits);
       }
-      const face = rectYZ(edgeThickness, H - edgeThickness, 0, D, x);
-      const board = shape(rectXY(x - internal / 2, x + internal / 2, edgeThickness, H - edgeThickness, 0), 'piece board');
+      const face = rectYZ(0, H, 0, D, x);
+      const board = shape(rectXY(x - internal / 2, x + internal / 2, 0, H, 0), 'piece board');
       return group('main-' + i, 'x',
         view === 'front' && internal ? board :
           view === 'front' ? edge(face[0], face[3], 'piece main-divider') : shape(face, 'piece main-divider'),
@@ -423,14 +413,15 @@
       }
       const closed = view === 'side' && travel[part.id] ?
         shape(rectYZ(y1, y2, part.z, part.z + part.depth, x1), 'hidden-edge') : '';
-      const bottom = y1 + internal;
+      const bottom = Math.min(y2, y1 + internal);
+      const front = Math.min(z2, z1 + internal), back = Math.max(z1, z2 - internal);
       const walls = view === 'side' ? [
         rectYZ(y1, y2, z1, z2, x1), rectYZ(y1, bottom, z1, z2, x1),
-        rectYZ(bottom, y2, z1, z1 + internal, x1), rectYZ(bottom, y2, z2 - internal, z2, x1),
+        rectYZ(bottom, y2, z1, front, x1), rectYZ(bottom, y2, back, z2, x1),
       ] : [
         rectXZ(x1, x2, z1, z2, bottom), rectYZ(bottom, y2, z1, z2, x2),
         rectXY(x1, x2, y1, y2, z1), rectXY(x1, x2, bottom, y2, z2),
-        rectYZ(bottom, y2, z1, z2, x1), rectYZ(bottom, y2, z1 + internal, z2 - internal, x2 - internal),
+        rectYZ(bottom, y2, z1, z2, x1), rectYZ(bottom, y2, Math.min(front, back), back, Math.max(x1, x2 - internal)),
       ];
       return group(part.id, '', closed + walls.map(face => shape(face, 'piece drawer-front')).join(''));
     }
@@ -441,11 +432,9 @@
       if (part.type === 'rack') {
         if (view !== 'iso' && view !== 'side') {
           const face = rectXY(x1, x2, y1, y2, z1);
-          const [x, y] = p([(x1 + x2) / 2, (y1 + y2) / 2, z1]);
-          const boards = internal ? shape(rectXY(x1 + internal, x2 - internal, y1 + internal,
-            y2 - internal, z1), 'piece rack-opening') : '';
-          return group(part.id, 'xy', shape(face, 'piece rack-wall') + boards +
-            label(x, y, 'Pull-out', 'drawing-label') + shape(face, 'hit'));
+          const boards = x2 - x1 > 2 * internal && y2 - y1 > 2 * internal && internal ?
+            shape(rectXY(x1 + internal, x2 - internal, y1 + internal, y2 - internal, z1), 'piece rack-opening') : '';
+          return group(part.id, 'xy', shape(face, 'piece rack-wall') + boards, shape(face, 'hit'));
         }
         const a = rackGeometry(part, travel[part.id] ?? 0, D);
         const walls = view === 'side' ? shape(rectYZ(y1, y2, z1, z2, x1), 'piece rack-wall') :
@@ -468,28 +457,124 @@
         const end = [x2, y1, z1];
         if (view === 'side') {
           const [x, y] = p(start);
-          return group(part.id, '', '<circle class="piece rail-line" cx="' + x + '" cy="' + y + '" r="3"/>');
+          const circle = ' cx="' + x + '" cy="' + y + '" r="3"/>';
+          return group(part.id, '', '<circle class="piece rail-line"' + circle, '<circle class="hit"' + circle);
         }
         return group(part.id, 'y', edge(start, end, 'piece rail-line'), edge(start, end, 'hit'));
       }
       const shelf = part.type === 'shelf';
       const face = shelf ? rectXZ(x1, x2, z1, z2, y1) : rectYZ(y1, y2, z1, z2, x1);
       const [start, end] = [face[0], face[shelf ? 1 : 3]];
-      let drawing = view === 'front' ? edge(start, end, 'piece') : shape(face, 'piece shelf-plane');
+      let drawing = view === 'front' ? edge(start, end, 'piece') :
+        shape(face, view === 'iso' && shelf ? 'piece iso-shelf' : 'piece shelf-plane');
       if (internal) {
-        if (view === 'front') drawing = shape(rectXY(x1, x2, y1, y2, z1), 'piece board');
-        if (view === 'side') drawing = shape(rectYZ(y1, y2, z1, z2, x1), 'piece board');
-        if (view === 'iso') drawing += (shelf ? [
-          rectXY(x1, x2, y1, y2, z1), rectYZ(y1, y2, z1, z2, x2), rectXZ(x1, x2, z1, z2, y2),
-        ] : [rectXY(x1, x2, y1, y2, z1), rectXZ(x1, x2, z1, z2, y2), rectYZ(y1, y2, z1, z2, x2)])
-          .map(surface => shape(surface, 'piece board')).join('');
+        const half = internal / 2;
+        const [left, right] = shelf ? [x1, x2] : [x1 - half, x2 + half];
+        const [bottom, top] = shelf ? [y1 - half, y2 + half] : [y1, y2];
+        if (view === 'front') drawing = shape(rectXY(left, right, bottom, top, z1), 'piece board');
+        if (view === 'side') drawing = shape(rectYZ(bottom, top, z1, z2, left), 'piece board');
+        if (view === 'iso') drawing = [
+          rectXY(left, right, bottom, top, z1), rectYZ(bottom, top, z1, z2, left), rectXZ(left, right, z1, z2, top),
+        ].map(surface => shape(surface, shelf ? 'piece iso-shelf' : 'piece board')).join('');
       }
       const sideHit = y1 === y2 ? edge([x1, y1, z1], [x1, y1, z2], 'hit') : '';
       return group(part.id, shelf ? 'y' : 'xy', drawing, view === 'side' ? sideHit : edge(start, end, 'hit'));
     }
 
     const visibleParts = view === 'side' ? layout.parts.filter(part => part.bay === bay) : layout.parts;
-    const parts = visibleParts.map(drawPart).join('');
+    function drawIsometricLevels() {
+      const layers = [];
+      const shelves = visibleParts.filter(part => part.type === 'shelf')
+        .map(part => partBounds(layout, part, partGeometry));
+
+      function addDivider(id, bayIndex, [x, , bottom, top, front, back], main = false) {
+        const half = main ? 0 : internal / 2;
+        const left = x - half, right = x + half;
+        const crossings = shelves.filter(([a, b, y, , z1, z2]) =>
+          a <= right && b >= left && z1 < back && z2 > front &&
+          bottom < y + internal / 2 && y + internal / 2 < top)
+          .map(bounds => bounds[2] + internal / 2);
+        const levels = [...new Set([bottom, ...crossings, top])].sort((a, b) => a - b);
+        for (let i = 1; i < levels.length; i++) {
+          const low = levels[i - 1], high = levels[i];
+          const cls = main ? 'piece main-divider' : 'piece iso-divider';
+          const sideFace = rectYZ(low, high, front, back, left);
+          const frontFace = rectXY(left, right, low, high, front);
+          let markup = main ? '' : shape(sideFace, 'iso-divider-fill');
+          if (half) markup += shape(frontFace, 'iso-divider-fill');
+          markup += edge(sideFace[0], sideFace[3], cls) + edge(sideFace[1], sideFace[2], cls);
+          if (half) markup += edge(frontFace[1], frontFace[2], cls);
+          if (i === 1) {
+            markup += edge(sideFace[0], sideFace[1], cls);
+            if (half) markup += edge(frontFace[0], frontFace[1], cls);
+          }
+          if (i === levels.length - 1) {
+            markup += half ? shape(rectXZ(left, right, front, back, high), cls) :
+              edge(sideFace[3], sideFace[2], cls);
+          }
+          layers.push({ y: (low + high) / 2, bay: bayIndex, markup: group(id, '', markup) });
+        }
+      }
+
+      for (const [i, x] of layout.dividers.entries()) {
+        if (partGeometry) {
+          for (const section of partGeometry.sections) {
+            for (const [low, high] of Outline.intervals(section, x, true)) {
+              if (high > low) addDivider('main-' + i, i, [x, x, low, high, section.z1, section.z2], true);
+            }
+          }
+        } else {
+          addDivider('main-' + i, i, [x, x, 0, H, 0, D], true);
+        }
+      }
+
+      for (const part of visibleParts) {
+        const bounds = partBounds(layout, part, partGeometry);
+        const [, , bottom, top] = bounds;
+        if (part.type === 'divider') addDivider(part.id, part.bay, bounds);
+        else layers.push({ y: (bottom + top) / 2 + (part.type === 'shelf' ? internal / 2 : 0),
+          bay: part.bay, markup: drawPart(part) });
+      }
+
+      // Use the finished profile to draw feature faces, including rounded and adjoining edits.
+      const features = M.shapeEdits(layout);
+      for (const section of partGeometry?.sections ?? []) {
+        for (const [a, b] of section.segments) {
+          const [x1, x2] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])];
+          const [y1, y2] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+          const horizontal = y1 === y2 && x1 < x2;
+          const facesUp = a[0] > b[0];
+          // A cut's upper lip still needs an outline even when its underside faces away.
+          const vertical = x1 === x2 && a[1] > b[1];
+          if (!horizontal && !vertical) continue;
+          for (const feature of features) {
+            if (feature.z1 > section.z1 || feature.z2 < section.z2) continue;
+            if (horizontal && !facesUp && feature.kind !== 'cut') continue;
+            const [left, right, bottom, top] = Outline.featureBox(feature);
+            if (horizontal ? y1 !== bottom && y1 !== top : x1 !== left && x1 !== right) continue;
+            const low = Math.max(bottom, y1), high = Math.min(top, y2);
+            const id = feature.id === 'notch' ? 'notch' : 'outline-' + feature.id;
+            const cls = feature.kind === 'cut' ?
+              (horizontal && !facesUp ? 'notch-edge iso-cut-lip' : 'notch-edge iso-cut') : 'shell iso-extension';
+            for (const bayIndex of layout.bays.keys()) {
+              const [bayLeft, bayRight] = bayBounds(layout, bayIndex);
+              const min = bayIndex ? bayLeft : -Infinity;
+              const max = bayIndex < layout.dividers.length ? bayRight : Infinity;
+              const start = Math.max(left, x1, min), end = Math.min(right, x2, max);
+              if (horizontal && start < end) {
+                layers.push({ y: y1, bay: bayIndex, markup: group(id, '', shape(rectXZ(start, end, section.z1, section.z2, y1), cls)) });
+              } else if (vertical && x1 >= min && x1 < max && low < high) {
+                layers.push({ y: (low + high) / 2, bay: bayIndex, markup: group(id, '', shape(rectYZ(low, high, section.z1, section.z2, x1), cls)) });
+              }
+            }
+          }
+        }
+      }
+
+      // Height takes precedence across bays. At the same height, the left bay is nearer.
+      return layers.sort((a, b) => a.y - b.y || b.bay - a.bay).map(item => item.markup).join('');
+    }
+    const parts = view === 'iso' ? drawIsometricLevels() : visibleParts.map(drawPart).join('');
     let controls = '';
     const selectedPart = visibleParts.find(item => item.id === selected);
     if (interactive && selectedPart && view !== 'iso') {
@@ -588,9 +673,7 @@
         const y = part.type === 'shelf' ? y2 : y1;
         const local = view === 'side' ? 'side-' : 'front-';
         if (view === 'front') {
-          const [left, right] = M.clearBay(layout, part.bay);
-          const openingLeft = part.bay ? left : left + edgeThickness;
-          const openingRight = part.bay === layout.dividers.length ? right - edgeThickness : right;
+          const [openingLeft, openingRight] = bayBounds(layout, part.bay);
           heightAt(y, x1, z1, -24);
           if (y2 > y1 && part.type !== 'shelf') {
             measure([x2, y1, z1], [x2, y2, z1], 14, local + 'part-height-' + part.id);
@@ -627,11 +710,6 @@
           measure([x1, y1, parked - part.travel], [x1, y1, parked], 20,
             'travel-' + part.id, part.travel + ' travel');
         }
-      }
-      if (edgeThickness || internal) {
-        const caption = [edgeThickness ? 'Edge ' + edgeThickness : '', internal ? 'Internal ' + internal : '']
-          .filter(Boolean).join(' · ');
-        if (view !== 'side' || bay === 0) dimensions += label(view === 'side' ? SIDE_WIDTH / 2 : 360, 595, caption, 'dimension-label');
       }
     }
     return bayHighlight + shell + cut + dividers + parts + bayLabels + dimensions + controls +
