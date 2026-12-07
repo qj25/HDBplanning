@@ -2,6 +2,18 @@
 
 Open **index.html** in a modern browser. Keep the HTML, JavaScript, and CSS files in the same folder. The planner works offline.
 
+## Kitchen designer
+
+Choose **Kitchen designer** from the wardrobe header, or open **kitchen.html** directly.
+The starting design contains the 3,241 × 2,473 × 2,600 mm kitchen, with the sink and waste outlet at the right of the main run as drawn.
+Select an item in the top view or elevation to enter exact millimetre values, or drag to move it. Resizing applies only to that item.
+In **Isometric**, choose which run to face and fade the foreground run if needed. Select a door, drawer or tray, then select the same part again to open or close it. The cabinet inspector also lists suggested contents and editable part dimensions.
+Use **Room setup** to change the walls or ceiling and **Add item** to place openings and service points.
+An asterisk marks dimensions or placement to confirm. Use **Save JSON** to keep a portable copy of the kitchen draft.
+**Print quote drawings** includes the top view, both elevations, an isometric overview, the item and storage schedules, and outstanding fit issues.
+Choose **Print / Save PDF** to print or save the set for carpenter review and quoting.
+The old browser draft remains under its original storage key. The app opens and saves the revised kitchen separately.
+
 In Chrome or Edge, **Save As…** opens a file picker. **Import JSON** and **Save As…** share the last-used folder in your browser profile. Save As suggests the last successfully imported filename, or `wardrobe-plan.json` for a new plan.
 
 The starter wardrobe measures **1821 mm wide × 2600 mm high × 600 mm deep**. Open **Cabinet setup** to switch layouts. Select a bay to name or assign it, then use **+** in the Parts heading to add a part. Each layout keeps its own edits.

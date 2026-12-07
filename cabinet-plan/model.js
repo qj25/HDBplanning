@@ -132,11 +132,52 @@
       return Number.isInteger(left) && Number.isInteger(right) && right - left >= MIN_BAY &&
         (left !== oldLeft || right !== oldRight);
     });
+    const oldGeometry = outlineGeometry(original);
+    let geometry = outlineGeometry(layout);
+    if (oldGeometry?.error) return;
+    const useOutlineBounds = !geometry?.error;
+    // An outline extension changes the clear span of an outer bay without moving
+    // its nominal divider. Treat that as a bay resize so its contents follow it.
+    if (oldGeometry && useOutlineBounds) {
+      if (oldGeometry.bounds[0] !== geometry.bounds[0]) changed[0] = true;
+      if (oldGeometry.bounds[1] !== geometry.bounds[1]) changed[changed.length - 1] = true;
+    }
     if (!changed.some(Boolean)) return;
-    const shaped = hasCustomOutline(layout) || layout.notch.enabled;
-    const oldGeometry = shaped ? outlineGeometry(original) : undefined;
-    const geometry = shaped ? outlineGeometry(layout) : undefined;
-    if (geometry?.error || oldGeometry?.error) return;
+
+    // Keep existing outline edits aligned with the resized bay. A newly added
+    // feature is excluded because it is already expressed in the new coordinates.
+    const boundsFor = (plan, outline, bay) => {
+      const [left, right] = bayBounds(plan, bay);
+      return [useOutlineBounds && bay === 0 ? outline.bounds[0] : left,
+        useOutlineBounds && bay === plan.bays.length - 1 ? outline.bounds[1] : right];
+    };
+    const originalFeatures = original.features ?? [];
+    if (originalFeatures.length) {
+      const nextFeatures = (layout.features ?? []).map(feature => {
+        const source = originalFeatures.find(item => item.id === feature.id);
+        if (!source || JSON.stringify(source) !== JSON.stringify(feature)) return feature;
+        const [x1, x2] = Outline.featureBox(feature);
+        const bay = changed.findIndex((yes, index) => {
+          if (!yes) return false;
+          const [left, right] = boundsFor(original, oldGeometry, index);
+          return x1 >= left && x2 <= right;
+        });
+        if (bay < 0) return feature;
+        const [oldLeft, oldRight] = boundsFor(original, oldGeometry, bay);
+        const [newLeft, newRight] = boundsFor(layout, geometry, bay);
+        const scaleX = x => Math.round(newLeft + (x - oldLeft) * (newRight - newLeft) / (oldRight - oldLeft));
+        if (feature.edge === 'left' || feature.edge === 'right') {
+          const direction = feature.edge === 'left' ? -1 : 1;
+          const endpoint = scaleX(feature.at + direction * feature.offset);
+          return { ...feature, at: scaleX(feature.at), offset: Math.abs(endpoint - scaleX(feature.at)) };
+        }
+        return { ...feature, start: scaleX(feature.start), end: scaleX(feature.end) };
+      });
+      layout.features = nextFeatures;
+      geometry = outlineGeometry(layout);
+      if (geometry?.error) return;
+    }
+    if (geometry?.error) return;
 
     layout.parts = original.parts.map(part => {
       if (!changed[part.bay]) return { ...part };

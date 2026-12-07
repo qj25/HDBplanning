@@ -5,7 +5,7 @@
   const Drawing = window.WardrobeDrawing;
   const Move = window.WardrobeMovement;
   const Outline = window.WardrobeOutline;
-  const history = window.WardrobeHistory.createHistory();
+  let history = window.WardrobeHistory.createHistory();
   const $ = id => document.getElementById(id);
   const drawing = $('drawing');
   const storageKey = 'wardrobe-planner-v1';
@@ -63,6 +63,8 @@
   } catch {
     storageAvailable = false;
   }
+  let savedSnapshot = JSON.stringify(plan);
+  const isDirty = () => JSON.stringify(plan) !== savedSnapshot;
 
   const current = () => drag?.preview ?? plan.layouts[plan.active];
   const esc = value => String(value).replace(/[&<>"']/g, match =>
@@ -315,7 +317,8 @@
         numberField('at', 'Edge coordinate', item.at) + numberField('offset', 'Offset from edge', item.offset) +
         numberField('start', 'Span start', item.start) + numberField('end', 'Span end', item.end) +
         numberField('z1', 'Front Z', item.z1) + numberField('z2', 'Back Z', item.z2) +
-        '<button type="button" data-action="preview-outline">Preview</button>' +
+        (kind === 'outline-new' ? '<p class="field wide">The drawing previews valid changes as you edit.</p>' :
+          '<button type="button" data-action="preview-outline">Preview</button>') +
         (feature ? '<button type="button" data-action="remove-outline">Remove feature</button>' : ''),
         'On a left or right edge, enter X for the edge and Y for the span. On a top or bottom edge, enter Y for the edge and X for the span.');
     } else if (kind === 'radius' || kind === 'radius-new') {
@@ -473,6 +476,16 @@
     return 'radius-' + radius.id;
   }
 
+  function previewNewOutline(form) {
+    const layout = structuredClone(current());
+    outlineEdit(layout, new FormData(form), selection());
+    M.resizeBayParts(layout, current());
+    const error = M.validateLayout(layout);
+    ui.preview = error ? null : layout;
+    message(error || 'Live outline preview. Select Apply to keep it.', Boolean(error));
+    renderDrawing();
+  }
+
   function applyColumns(data, preview = false, update = false) {
     const count = Number(data.get('count'));
     const typed = data.get('positions').trim();
@@ -573,7 +586,9 @@
       if (!replacement) return message('No available width at this height and depth in the selected bay.', true);
       layout.parts[layout.parts.findIndex(item => item.id === part.id)] = replacement;
     }
-    if (kind === 'main' || kind === 'cabinet') M.resizeBayParts(layout, current());
+    if (kind === 'main' || kind === 'cabinet' || kind === 'feature' || kind === 'outline-new') {
+      M.resizeBayParts(layout, current());
+    }
     M.releaseRailAnchors(layout, current());
     if (commit(layout, 'Layout updated.')) {
       if (kind === 'part') ui.bay = numeric('bay');
@@ -591,6 +606,10 @@
     applyForm(event.target);
   });
   $('inspector').addEventListener('input', event => {
+    if (selection().kind === 'outline-new' && event.target.form?.id === 'edit-form') {
+      previewNewOutline(event.target.form);
+      return;
+    }
     if (ui.preview) {
       ui.preview = null;
       message();
@@ -607,10 +626,14 @@
     renderView();
   });
   $('inspector').addEventListener('change', event => {
-    if (event.target.name !== 'edge-template' || !event.target.value) return;
-    const values = event.target.value.split(',');
-    for (const [i, name] of ['edge', 'at', 'start', 'end', 'z1', 'z2'].entries()) {
-      event.target.form.elements[name].value = values[i];
+    if (event.target.name === 'edge-template' && event.target.value) {
+      const values = event.target.value.split(',');
+      for (const [i, name] of ['edge', 'at', 'start', 'end', 'z1', 'z2'].entries()) {
+        event.target.form.elements[name].value = values[i];
+      }
+    }
+    if (selection().kind === 'outline-new' && event.target.form?.id === 'edit-form') {
+      previewNewOutline(event.target.form);
     }
   });
   $('inspector').addEventListener('click', event => {
@@ -635,6 +658,7 @@
           at: action === 'cut' ? 0 : height, start: Math.floor((action === 'cut' ? height : width) / 3),
           end: Math.floor((action === 'cut' ? height : width) * 2 / 3), offset: 100, z1: 0, z2: depth };
         choose('outline-new');
+        previewNewOutline($('edit-form'));
       } else if (action === 'round') {
         ui.view = 'front';
         ui.outlineDraft = { id: 'arc-' + newId(), x: 0, y: 0, z: 0, radius: 50 };
@@ -979,10 +1003,10 @@
   drawing.addEventListener('pointercancel', cancelDrag);
   drawing.addEventListener('lostpointercapture', cancelDrag);
 
-  $('export-button').addEventListener('click', async () => {
+  async function saveAs() {
     if (typeof window.showSaveFilePicker !== 'function') {
       message('Save As needs a browser with a native file picker. Open the planner in Chrome or Edge.', true);
-      return;
+      return false;
     }
     const json = new Blob([JSON.stringify(plan, null, 2) + '\n'], { type: 'application/json' });
     try {
@@ -993,10 +1017,58 @@
       const remembered = rememberPickerFile(handle);
       await json.stream().pipeTo(await handle.createWritable());
       await remembered;
+      importedName = handle.name;
+      savedSnapshot = JSON.stringify(plan);
       message('Saved ' + handle.name + '.');
+      return true;
     } catch (error) {
       if (error.name !== 'AbortError') message('Save failed. ' + error.message, true);
+      return false;
     }
+  }
+
+  $('export-button').addEventListener('click', saveAs);
+
+  function startNewDesign() {
+    plan = M.createDocument();
+    history = window.WardrobeHistory.createHistory();
+    savedSnapshot = JSON.stringify(plan);
+    importedName = '';
+    ui.preview = null;
+    ui.selected = 'bay-0';
+    ui.bay = 0;
+    ui.travel = Object.create(null);
+    ui.side = 'left';
+    if (storageAvailable) {
+      try { localStorage.removeItem(planNameKey); } catch {}
+    }
+    save();
+    render();
+    message('New design created.');
+  }
+
+  $('new-design-button').addEventListener('click', () => {
+    if (!isDirty()) {
+      startNewDesign();
+      return;
+    }
+    $('unsaved-changes').showModal();
+  });
+
+  $('unsaved-changes').addEventListener('click', async event => {
+    const action = event.target.closest('[data-unsaved-action]')?.dataset.unsavedAction;
+    if (!action) return;
+    if (action === 'cancel') {
+      $('unsaved-changes').close();
+      return;
+    }
+    if (action === 'save') {
+      $('unsaved-changes').close();
+      if (!await saveAs()) return;
+    } else {
+      $('unsaved-changes').close();
+    }
+    startNewDesign();
   });
 
   async function importPlan(file, request) {
@@ -1007,6 +1079,7 @@
       ui.preview = null;
       importedName = file.name;
       commitDocument(imported, 'Plan imported.');
+      savedSnapshot = JSON.stringify(plan);
       if (storageAvailable) {
         // An identical plan can be imported under a new filename without creating a history entry.
         try {

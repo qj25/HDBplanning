@@ -272,6 +272,18 @@ button.fit-width { display: grid; place-items: center; min-height: 23px; width: 
   background: var(--panel);
 }
 #print-preview::backdrop { background: #14251f99; }
+#unsaved-changes {
+  width: min(440px, calc(100% - 24px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--panel);
+}
+#unsaved-changes::backdrop { background: #14251f99; }
+#unsaved-changes h2 { margin: 0 0 8px; font-size: 1.1rem; }
+#unsaved-changes p { margin: 0 0 18px; color: var(--muted); }
+#unsaved-changes .preview-actions { justify-content: flex-end; flex-wrap: wrap; }
 .preview-bar {
   display: flex;
   align-items: center;
@@ -329,3 +341,5 @@ button.fit-width { display: grid; place-items: center; min-height: 23px; width: 
   .dimension-label, .bay-label, .axis-label, .drawing-label { stroke: white; }
   .bay-fill { display: none; }
 }
+
+.kitchen-link { align-self: center; color: inherit; font-size: 0.875rem; padding: 0.35rem 0.55rem; white-space: nowrap; }

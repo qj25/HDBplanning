@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kitchen designer · Cabinet Planner</title>
+<link rel="stylesheet" href="kitchen.css">
+<script defer src="kitchen-model.js"></script>
+<script defer src="kitchen-iso.js"></script>
+<script defer src="kitchen-spec.js"></script>
+<script defer src="kitchen.js"></script>
+</head>
+<body>
+<header class="mast">
+  <div><a class="back" href="index.html">← Wardrobe planner</a><h1>Kitchen designer</h1></div>
+  <div class="toolbar">
+    <button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
+    <button id="import" type="button">Import JSON</button><button id="save" type="button">Save JSON</button>
+    <button id="print" class="primary" type="button">Print quote drawings</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<main class="workspace">
+  <aside class="panel inventory" aria-label="Kitchen items">
+    <div class="section-head"><h2>Layout</h2><button id="room-mode" type="button">Room setup</button></div>
+    <div id="inventory"></div>
+    <form id="add-item" class="add-form">
+      <label>Item<select id="add-kind"></select></label>
+      <label>Run<select id="add-run"><option value="main">Main wall</option><option value="peninsula">Peninsula</option></select></label>
+      <button type="submit">Add item</button>
+    </form>
+  </aside>
+  <section class="panel canvas-panel" aria-label="Kitchen drawing">
+    <div class="canvas-head"><div><h2 id="project-name"></h2><p id="project-size" class="muted"></p></div>
+      <div class="tabs" id="views" role="group" aria-label="Drawing view">
+        <button type="button" data-view="plan">Top view</button>
+        <button type="button" data-view="main">Main wall</button>
+        <button type="button" data-view="peninsula">Peninsula</button>
+        <button type="button" data-view="iso">Isometric</button>
+      </div>
+    </div>
+    <div id="iso-options" class="canvas-options" hidden>
+      <label>Look toward <select id="iso-angle">
+        <option value="peninsula">Main wall fronts</option>
+        <option value="main">Peninsula fronts</option>
+      </select></label>
+      <label><input type="checkbox" id="iso-cutaway" checked> Fade foreground run</label>
+    </div>
+    <div class="canvas-options">
+      <label><input type="checkbox" id="swings" checked> Door and tray clearance</label>
+      <label><input type="checkbox" id="snap" checked> Snap to 5 mm</label>
+      <label id="measure-toggle"><input type="checkbox" id="measurements"> Measurements</label>
+    </div>
+    <div class="drawing-stage" id="stage"></div>
+    <p class="drawing-hint" id="drawing-hint"></p>
+  </section>
+  <aside class="panel inspector" aria-label="Properties">
+    <div id="inspector"></div>
+    <details id="warning-panel"><summary id="warning-title">Fit checks</summary><div id="warnings"></div></details>
+    <p id="status" role="status"></p>
+  </aside>
+</main>
+<dialog id="print-dialog">
+  <div class="print-bar"><h2>Quote drawing preview</h2><div class="toolbar"><button id="close-print" type="button">Back to design</button><button id="system-print" class="primary" type="button">Print / Save PDF</button></div></div>
+  <div id="preview"></div>
+</dialog>
+<section id="print-output" aria-hidden="true"></section>
+</body>
+</html>

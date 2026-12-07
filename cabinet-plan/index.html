@@ -19,8 +19,10 @@
       <p id="cabinet-summary"></p>
     </div>
     <div class="file-actions">
+      <a class="kitchen-link" href="kitchen.html">Kitchen designer →</a>
       <button id="undo" type="button" title="Undo (Ctrl or Command+Z)" disabled>Undo</button>
       <button id="redo" type="button" title="Redo (Ctrl or Command+Shift+Z)" disabled>Redo</button>
+      <button id="new-design-button" type="button">New design</button>
       <button id="import-button" type="button">Import JSON</button>
       <button id="export-button" type="button">Save As…</button>
       <button id="print-button" type="button">Print drawings</button>
@@ -117,6 +119,15 @@
       </form>
     </div>
     <div id="print-preview-content"></div>
+  </dialog>
+  <dialog id="unsaved-changes" aria-labelledby="unsaved-title">
+    <h2 id="unsaved-title">Save changes before starting a new design?</h2>
+    <p>Your current design has unsaved changes.</p>
+    <div class="preview-actions">
+      <button type="button" data-unsaved-action="cancel">Cancel</button>
+      <button type="button" data-unsaved-action="discard">Don't save</button>
+      <button type="button" class="primary" data-unsaved-action="save">Save</button>
+    </div>
   </dialog>
 </body>
 </html>

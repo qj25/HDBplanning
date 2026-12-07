@@ -339,7 +339,8 @@
           "x2": null,
           "y": 1600,
           "z1": 0,
-          "z2": 600
+          "z2": 600,
+          "name": "^toiletries *bags"
         },
         {
           "id": "p-bedside-2100",
@@ -415,7 +416,8 @@
           "x2": null,
           "y": 2200,
           "z1": 0,
-          "z2": 600
+          "z2": 600,
+          "name": "winterwear"
         },
         {
           "id": "part-mx1gwu8k-6rh7se9",
@@ -425,7 +427,8 @@
           "x2": null,
           "y": 1900,
           "z1": 0,
-          "z2": 600
+          "z2": 600,
+          "name": "beddings"
         },
         {
           "id": "part-mx1gxfza-080ywlj",

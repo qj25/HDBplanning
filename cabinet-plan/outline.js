@@ -32,7 +32,17 @@
       const outside = positive ? boundary : boundary - 1;
       for (let i = vertical ? c : a; i < (vertical ? d : b); i++) {
         const at = side => vertical ? occupied(side, i) : occupied(i, side);
-        if (!at(inside) || at(outside)) return { error: 'The feature must start on an exposed edge over its full span and depth.' };
+        if (!at(inside) || at(outside)) {
+          const spanStart = vertical ? ys[i] : xs[i];
+          const spanEnd = vertical ? ys[i + 1] : xs[i + 1];
+          const depth = 'Z ' + feature.z1 + '–' + feature.z2 + ' mm';
+          const edge = feature.edge[0].toUpperCase() + feature.edge.slice(1) + ' edge at ' +
+            (vertical ? 'X ' + feature.at : 'Y ' + feature.at) + ' mm';
+          return { error: (feature.kind === 'extend' ? 'Extend' : 'Cut') + ' feature ' +
+            (feature.id || '(new)') + ' cannot start at the ' + edge +
+            ' over ' + (vertical ? 'Y ' : 'X ') + spanStart + '–' + spanEnd + ' mm, ' + depth +
+            '. This segment is not exposed (or is already occupied). Adjust the edge, span, or depth.' };
+        }
       }
       for (let i = a; i < b; i++) {
         for (let j = c; j < d; j++) solid[i][j] = feature.kind === 'extend';

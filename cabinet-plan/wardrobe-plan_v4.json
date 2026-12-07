@@ -1,0 +1,512 @@
+{
+  "version": 2,
+  "active": "custom-mx1gu5dh-q074tdh",
+  "layouts": {
+    "3": {
+      "size": {
+        "width": 1821,
+        "height": 2600,
+        "depth": 600
+      },
+      "thickness": {
+        "internal": 18,
+        "edge": 18
+      },
+      "dividers": [
+        607,
+        1214
+      ],
+      "bays": [
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        }
+      ],
+      "parts": [],
+      "notch": {
+        "enabled": false,
+        "side": "left",
+        "y": 600,
+        "height": 300,
+        "width": 300,
+        "depth": 350
+      },
+      "features": [],
+      "radii": [],
+      "callouts": {}
+    },
+    "4": {
+      "size": {
+        "width": 1821,
+        "height": 2600,
+        "depth": 600
+      },
+      "thickness": {
+        "internal": 18,
+        "edge": 18
+      },
+      "dividers": [
+        455,
+        910,
+        1366
+      ],
+      "bays": [
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        },
+        {
+          "name": "",
+          "owner": "none"
+        }
+      ],
+      "parts": [],
+      "notch": {
+        "enabled": false,
+        "side": "left",
+        "y": 600,
+        "height": 300,
+        "width": 300,
+        "depth": 350
+      },
+      "features": [],
+      "radii": [],
+      "callouts": {}
+    },
+    "custom-design": {
+      "name": "Shared wardrobe with bedside niche",
+      "size": {
+        "width": 1800,
+        "height": 2600,
+        "depth": 600
+      },
+      "thickness": {
+        "internal": 18,
+        "edge": 18
+      },
+      "dividers": [
+        467,
+        934,
+        1400
+      ],
+      "bays": [
+        {
+          "name": "Long dresses",
+          "owner": "first"
+        },
+        {
+          "name": "Tops and bottoms",
+          "owner": "first"
+        },
+        {
+          "name": "Shirts and sleepwear",
+          "owner": "second"
+        },
+        {
+          "name": "Bedside niche",
+          "owner": "shared"
+        }
+      ],
+      "parts": [
+        {
+          "id": "p-base-2",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 80,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-base-3",
+          "type": "shelf",
+          "bay": 3,
+          "x1": null,
+          "x2": null,
+          "y": 80,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-upper-2-1850",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1900,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-upper-2-2200",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 2200,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-upper-rail-2",
+          "type": "rail",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1800,
+          "z": 300
+        },
+        {
+          "id": "p-bedside-600",
+          "type": "shelf",
+          "bay": 3,
+          "x1": null,
+          "x2": null,
+          "y": 480,
+          "z1": 150,
+          "z2": 580
+        },
+        {
+          "id": "p-bedside-1600",
+          "type": "shelf",
+          "bay": 3,
+          "x1": null,
+          "x2": null,
+          "y": 1600,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-bedside-2100",
+          "type": "shelf",
+          "bay": 3,
+          "x1": null,
+          "x2": null,
+          "y": 2100,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-bedside-lower",
+          "type": "drawer",
+          "bay": 3,
+          "x": 1425,
+          "y": 90,
+          "z": 20,
+          "width": 350,
+          "height": 190,
+          "depth": 500,
+          "travel": 450
+        },
+        {
+          "id": "p-bedside-upper",
+          "type": "drawer",
+          "bay": 3,
+          "x": 1425,
+          "y": 280,
+          "z": 20,
+          "width": 350,
+          "height": 190,
+          "depth": 500,
+          "travel": 450
+        },
+        {
+          "id": "part-mx1gq5w0-hgesqbn",
+          "type": "rail",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1000,
+          "z": 300
+        }
+      ],
+      "notch": {
+        "enabled": false,
+        "side": "left",
+        "y": 600,
+        "height": 300,
+        "width": 300,
+        "depth": 350
+      },
+      "features": [
+        {
+          "id": "feature-mx1g7a03-0xlnkzf",
+          "kind": "cut",
+          "edge": "right",
+          "at": 1800,
+          "start": 480,
+          "end": 800,
+          "offset": 400,
+          "z1": 0,
+          "z2": 600
+        }
+      ],
+      "radii": [],
+      "callouts": {}
+    },
+    "custom-mx1gu5dh-q074tdh": {
+      "name": "Shared wardrobe with bedside niche",
+      "size": {
+        "width": 2000,
+        "height": 2600,
+        "depth": 600
+      },
+      "thickness": {
+        "internal": 18,
+        "edge": 18
+      },
+      "dividers": [
+        1060,
+        1590
+      ],
+      "bays": [
+        {
+          "name": "longdress+hers+jackets",
+          "owner": "first"
+        },
+        {
+          "name": "his",
+          "owner": "second"
+        },
+        {
+          "name": "bedsideniche+lockeddrawers+towelstoilet",
+          "owner": "shared"
+        }
+      ],
+      "parts": [
+        {
+          "id": "p-base-2",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 80,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "p-base-3",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 80,
+          "z1": 20,
+          "z2": 580
+        },
+        {
+          "id": "p-upper-2-1850",
+          "type": "shelf",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 2000,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "p-upper-rail-2",
+          "type": "rail",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 1850,
+          "z": 300,
+          "name": "his"
+        },
+        {
+          "id": "p-bedside-1600",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 2100,
+          "z1": 0,
+          "z2": 600,
+          "name": "^toiletries *bags"
+        },
+        {
+          "id": "p-bedside-2100",
+          "type": "shelf",
+          "bay": 2,
+          "x1": null,
+          "x2": null,
+          "y": 1670,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "p-bedside-lower",
+          "type": "drawer",
+          "bay": 2,
+          "x": 1616,
+          "y": 90,
+          "z": 20,
+          "width": 358,
+          "height": 190,
+          "depth": 500,
+          "travel": 450,
+          "name": "valuables"
+        },
+        {
+          "id": "p-bedside-upper",
+          "type": "drawer",
+          "bay": 2,
+          "x": 1616,
+          "y": 280,
+          "z": 20,
+          "width": 358,
+          "height": 190,
+          "depth": 500,
+          "travel": 450,
+          "name": "common"
+        },
+        {
+          "id": "part-mx1gq5w0-hgesqbn",
+          "type": "rail",
+          "bay": 1,
+          "x1": null,
+          "x2": null,
+          "y": 1000,
+          "z": 300,
+          "name": "his"
+        },
+        {
+          "id": "part-mx1gue59-wuxj765",
+          "type": "divider",
+          "bay": 0,
+          "x": 530,
+          "y1": 0,
+          "y2": 1100,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "part-mx1guzdu-fmgrf26",
+          "type": "shelf",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 80,
+          "z1": 0,
+          "z2": 600
+        },
+        {
+          "id": "part-mx1gwhnv-wborz7m",
+          "type": "shelf",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 2200,
+          "z1": 0,
+          "z2": 600,
+          "name": "winterwear"
+        },
+        {
+          "id": "part-mx1gwu8k-6rh7se9",
+          "type": "shelf",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 2000,
+          "z1": 0,
+          "z2": 600,
+          "name": "beddings"
+        },
+        {
+          "id": "part-mx1gxfza-080ywlj",
+          "type": "rail",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 1850,
+          "z": 300,
+          "name": "dress(lf) + jackets(us)"
+        },
+        {
+          "id": "part-mx1gxk26-cwv9t18",
+          "type": "rail",
+          "bay": 0,
+          "x1": null,
+          "x2": null,
+          "y": 1000,
+          "z": 300,
+          "x1Anchor": "part-mx1gue59-wuxj765",
+          "name": "hers"
+        },
+        {
+          "id": "part-mxaif23o-8ms0xx8",
+          "type": "drawer",
+          "bay": 0,
+          "x": 0,
+          "y": 84,
+          "z": 0,
+          "width": 520,
+          "height": 180,
+          "depth": 500,
+          "travel": 500
+        },
+        {
+          "id": "part-mxaign1y-j7mwp5m",
+          "type": "drawer",
+          "bay": 0,
+          "x": 0,
+          "y": 265,
+          "z": 0,
+          "width": 520,
+          "height": 180,
+          "depth": 500,
+          "travel": 500
+        }
+      ],
+      "notch": {
+        "enabled": false,
+        "side": "left",
+        "y": 600,
+        "height": 300,
+        "width": 300,
+        "depth": 350
+      },
+      "features": [
+        {
+          "id": "feature-mx1g7a03-0xlnkzf",
+          "kind": "cut",
+          "edge": "right",
+          "at": 2000,
+          "start": 550,
+          "end": 900,
+          "offset": 410,
+          "z1": 0,
+          "z2": 600
+        }
+      ],
+      "radii": [
+        {
+          "id": "arc-mxajdgun-e9vf1ys",
+          "x": 2000,
+          "y": 900,
+          "z": 0,
+          "radius": 100
+        }
+      ],
+      "callouts": {}
+    }
+  }
+}
