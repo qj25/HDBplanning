@@ -164,7 +164,15 @@
         } else if(part.kind==="tray"){
           box({...p,y:p.y+direction(p.run)*part.travel*current},members.tray,info);
         } else if(part.kind==="shelf") {
-          box(insetFront(p,Math.min(50,p.d*.2)),members.shelf,info);
+          const shelf=insetFront(p,Math.min(50,p.d*.2));
+          if(item.id==="U01"&&part.id.startsWith("drying-rack-")){
+            const wire=Math.min(5,shelf.d/12,shelf.w/24,shelf.h);
+            box({...shelf,d:wire},metal,info);
+            box({...shelf,y:shelf.y+shelf.d-wire,d:wire},metal,info);
+            for(let i=0;i<12;i++){
+              box({...shelf,x:shelf.x+(shelf.w-wire)*i/11,w:wire},metal,info);
+            }
+          }else box(shelf,members.shelf,info);
         } else {
           box(p,members[part.kind],info);
         }

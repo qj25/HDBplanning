@@ -4,7 +4,7 @@
 const M = globalThis.KitchenModel;
 const $ = id => document.getElementById(id);
 // The earlier key stays intact as a recovery copy.
-const key = "cabinet-planner-kitchen-v6";
+const key = "cabinet-planner-kitchen-v8";
 const clone = value => JSON.parse(JSON.stringify(value));
 const escaped = value => String(value ?? "").replace(/[&<>"']/g, c =>
   ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
@@ -18,12 +18,15 @@ try {
   const draft = localStorage.getItem(key);
   if (draft) plan = M.validate(JSON.parse(draft));
   else {
+    const latest=localStorage.getItem("cabinet-planner-kitchen-v7")||localStorage.getItem("cabinet-planner-kitchen-v6");
     const previous=localStorage.getItem("cabinet-planner-kitchen-v5")||localStorage.getItem("cabinet-planner-kitchen-v4");
     const older=localStorage.getItem("cabinet-planner-kitchen-v3");
     const legacy=localStorage.getItem("cabinet-planner-kitchen-v2");
-    if(previous)plan=M.validate(M.reviseLandingPanel(M.validate(JSON.parse(previous))));
+    if(latest)plan=M.validate(JSON.parse(latest));
+    else if(previous)plan=M.validate(M.reviseLandingPanel(M.validate(JSON.parse(previous))));
     else if(older)plan=M.validate(M.reviseLandingPanel(M.reviseDetails(M.validate(JSON.parse(older)))));
     else if(legacy)plan=M.validate(M.reviseLandingPanel(M.reviseStorage(M.validate(JSON.parse(legacy)))));
+    plan=M.validate(M.reviseSinkUppers(M.revisePeninsulaWidths(plan)));
   }
 } catch {
   initialNotice = "Saved draft could not be loaded. The starter layout is open.";

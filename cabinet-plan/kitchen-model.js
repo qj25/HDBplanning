@@ -20,6 +20,9 @@
   const cabinetKinds = ["base", "upper", "tall"];
   const partKinds = ["door", "drawer", "tray", "shelf", "closure", "guard"];
 
+
+  const landingPanelNotes = "Landing-mounted panel up to the finished ceiling. Maintain fridge ventilation and service access.";
+
   function part(id, kind, name, bottom, top, notes, options = {}) {
     return {id, kind, name, bottom, top, notes, left:0, right:1, hinge:"left", travel:0, appliance:"", ...options};
   }
@@ -61,11 +64,7 @@
       const onLeft=!fridge||bounds(plan,fridge).x<b.x+b.w/2;
       const width=Math.min(16,b.w);
       const x=onLeft?b.x:b.x+b.w-width, z=b.z+b.h;
-      const above=plan.items.filter(item=>item.kind==="upper"&&item.run===b.run)
-        .map(item=>({item,box:bounds(plan,item)})).filter(({item,box})=>box.z>z&&
-          (item.id==="U03"||box.x<x+width&&box.x+box.w>x))
-        .sort((a,b)=>Number(b.item.id==="U03")-Number(a.item.id==="U03")||a.box.z-b.box.z)[0]?.box;
-      return {...b,x,w:width,z,h:above?above.z-z:24};
+      return {...b,x,w:width,z,h:Math.max(0,plan.room.height-z)};
     }
     const edge = Math.min(18,b.w*.05), inner = b.w-2*edge;
     const d = member.kind==="closure" ? b.d : Math.max(1,b.d-Math.min(40,b.d*.1));
@@ -106,6 +105,27 @@
       parent: "", model: "", notes: "", ...overrides };
   }
 
+  function sinkUppers(upper, sinkBase, prepBase, prepBottom=1770) {
+    const closure=part("closure","closure","Ceiling closure",.975,1,"Fit to the finished ceiling on site.");
+    const dryingRack={
+      ...upper,x:sinkBase.x,width:sinkBase.width,name:"Dish drying rack",parts:[
+        part("drip-tray","shelf","Removable drip tray",.045,.06,"Removable tray below both drying racks."),
+        part("drying-rack-lower","shelf","Lower wire drying rack",.15,.162,"Dry plates and bowls above the sink."),
+        part("drying-rack-upper","shelf","Upper wire drying rack",.49,.502,"Dry cups and glasses above the sink."),
+        closure],
+    };
+    const prepZ=Math.max(upper.z,prepBottom);
+    const prepUpper={
+      ...upper,id:"U05",x:prepBase.x,width:prepBase.width,z:prepZ,
+      height:Math.max(1,upper.z+upper.height-prepZ),name:"Prep upper",model:"",notes:"",parts:[
+        part("door","door","Prep upper door",.015,.975,"Storage for prep items."),
+        part("s1","shelf","Daily shelf",.34,.352,"Store frequently used prep items."),
+        part("s2","shelf","High shelf",.67,.682,"Store less frequently used items."),
+        {...closure}],
+    };
+    return [dryingRack,prepUpper];
+  }
+
   function starter() {
     const m = (id, kind, x, opts) => {
       const item=make(id,kind,"main",x,opts);
@@ -128,30 +148,31 @@
       part(id,"drawer",name,low,high,notes,{levels,travel,openSide});
     const tray=(id,name,height,appliance,notes,travel=450)=>
       part(id,"tray",name,(height-32)/2600,height/2600,notes,{appliance,travel});
+    const sinkBase=m("B01", "base", 20, {name:"Sink base", width:800,parts:[
+      door("left","Sink door left",.085,.94,"Cleaning supplies in a removable caddy.",{right:.49}),
+      door("right","Sink door right",.085,.94,"Keep the sink waste and valves accessible.",{left:.51,hinge:"right"})]});
+    const prepBase=m("B02", "base", 820, {name:"Prep drawers", width:400,parts:[
+      drawer("tools","Utensil drawer",.77,.96,"Knives, scissors, peelers and measuring tools."),
+      drawer("prep","Prep drawer",.45,.75,"Chopping boards, bowls and colanders."),
+      drawer("mix","Deep prep drawer",.09,.43,"Mixing bowls and small scales.")]});
     return { version: 1, name: "My kitchen", room: { width: 3241, depth: 2473, height: 2600,
       mainBack: 0, peninsulaBack: 0, estimated: true },
       items: [
-        m("B01", "base", 20, {name:"Sink base", width:800,parts:[
-          door("left","Sink door left",.085,.94,"Cleaning supplies in a removable caddy.",{right:.49}),
-          door("right","Sink door right",.085,.94,"Keep the sink waste and valves accessible.",{left:.51,hinge:"right"})]}),
-        m("B02", "base", 820, {name:"Prep drawers", width:400,parts:[
-          drawer("tools","Utensil drawer",.77,.96,"Knives, scissors, peelers and measuring tools."),
-          drawer("prep","Prep drawer",.45,.75,"Chopping boards, bowls and colanders."),
-          drawer("mix","Deep prep drawer",.09,.43,"Mixing bowls and small scales.")]}),
+        sinkBase,
+        prepBase,
         m("B03", "base", 1220, {name:"Hob base", width:800,parts:[
           ...doubleDoors(.085,1-34/900,"Pans and lids above. Stockpots and steamer below."),
           shelf("cooking-shelf","Cookware shelf",.5,"Halfway up the cabinet. Check induction ventilation and clearance above stored items.")]}),
         m("B04", "base", 2020, {name:"Landing cabinet", width:250,parts:[
           rack("sauces","Two-level sauce pull-out",.085,1-34/900,"Use the lower level for taller sauces and the upper level for frequently used jars.",2,380,"right"),
           part("fridge-guard","guard","Fridge-side landing panel",.975,1,
-            "Landing-mounted panel up to the cabinet above the fridge. Maintain fridge ventilation and service access.")]}),
+            landingPanelNotes)]}),
         m("A01", "fridge", 2298, { name:"LG fridge", model:"GB-B3445BE",
           estimated:false, hinge:"right", notes:"Confirm hinge, installation clearances and depth on site."}),
         m("T01", "tall", 2920, {name:"Dry pantry", width:300, height:2600,toCeiling:true,parts:[
           rack("pantry-rack","Dry pantry pull-out",.035,.722,"Bulk rice and refills low, staples in the middle, breakfast foods and snacks above.",3,430,"right"),
           rack("upper-drawer","Top drawer, open toward fridge",.73,.975,"Light reserve stock. Access from the side facing the fridge.",1,380,"right"),closure]}),
-        m("U01", "upper", 20, {name:"Sink and prep uppers", width:1150,height:1100,toCeiling:true,
-          parts:uppers("Plates, bowls and glasses near the sink.","Spare tableware and serving platters.")}),
+        ...sinkUppers(make("U01","upper","main",sinkBase.x,{height:1100,toCeiling:true}),sinkBase,prepBase),
         m("A02", "hood", 1170, { name:"EF recirculating hood", model:"EFCH 9214A BK",
           offset:0, estimated:false, notes:"Confirm mounting height, outlet and filter access."}),
         m("U02", "upper", 2070, {name:"Landing upper", width:200,height:1100,toCeiling:true,
@@ -159,24 +180,24 @@
         m("U03", "upper", 2270, {name:"Cabinet above fridge",width:650,depth:600,z:1930,height:670,toCeiling:true,
           parts:uppers("Serving pieces.","Occasional lightweight cookware.",true),
           notes:"Provisional. Check LG ventilation, hinge and service clearance before sizing."}),
-        m("U04", "upper", 1170, {name:"Cabinet above hood",width:900,z:1770,height:830,toCeiling:true,
+        m("U04", "upper", 1220, {name:"Cabinet above hood",width:850,z:1770,height:830,toCeiling:true,
           parts:uppers("Light items if hood outlet remains clear.","Infrequently used lightweight kitchenware.",true),
           notes:"Provisional. Preserve the hood's recirculation path and filter access."}),
         m("A03", "sink", 40, {name:"Large single-bowl sink", parent:"B01", offset:70,
           minBase:800, notes:"Trial size. Confirm sink, cutout, tap and drain position."}),
         m("A04", "induction", 30, {name:"EF induction hob", model:"HB BI 2722 G", parent:"B03",
           offset:75, estimated:false, cutWidth:680, cutDepth:380, notes:"Confirm ventilation under hob."}),
-        p("T02", "tall", 20, {name:"Appliance tower",height:2600,toCeiling:true,parts:[
+        p("T02", "tall", 20, {name:"Appliance tower",width:650,height:2600,toCeiling:true,parts:[
           drawer("accessories","Accessory drawer",.04,.145,"Lids, racks, trivet and appliance accessories."),
           tray("pressure","Pressure cooker tray",440,"A07","Check lid and steam path with tray extended."),
           tray("microwave","Microwave tray",900,"A05","Proposed operating position. Verify manufacturer approval, stability and cord travel.",575),
           tray("ninja","Ninja Foodi tray",1370,"A06","Check open lid, steam and cord clearance."),
           door("top","Tower upper cupboard",.70,.97,"Light accessories and occasional use items."),shelf("s1","Upper shelf",.83,"Accessory storage."),closure]}),
-        p("B05", "base", 620, {name:"Peninsula drawers", width:640,parts:[
+        p("B05", "base", 670, {name:"Peninsula drawers", width:845,parts:[
           drawer("serve","Serving tools",.76,.96,"Serving utensils, trivets and placemats."),
           drawer("table","Tableware drawer",.43,.74,"Serving bowls and plates."),
           drawer("linen","Linen drawer",.09,.41,"Tea towels and table linens.")]}),
-        p("B06", "base", 1260, {name:"Peninsula storage", width:640,parts:[
+        p("B06", "base", 1515, {name:"Peninsula storage", width:845,parts:[
           door("left","Left storage door",.08,.96,"Containers and lids.",{right:.49}),
           door("right","Right storage door",.08,.96,"Platters and serving pieces.",{left:.51,hinge:"right"}),
           shelf("s1","Adjustable shelf",.48,"Separate containers from serving ware.")]}),
@@ -197,7 +218,7 @@
 
   function reviseStorage(plan) {
     const revised=starter();
-    const targets=new Set(["B03","B04","T01","U01","U02","U03","U04"]);
+    const targets=new Set(["B03","B04","T01","U02","U03","U04"]);
     const builtIns=new Map(revised.items.filter(item=>targets.has(item.id)).map(item=>[item.id,item]));
     return {...plan,items:plan.items.map(item=>{
       const after=builtIns.get(item.id);
@@ -245,6 +266,48 @@
       const parts=interior(item);
       return {...item,parts:parts.some(part=>part.kind==="guard")?parts.map(part=>
         part.kind==="guard"?{...part,name:panel.name,notes:panel.notes}:part):[...parts,panel]};
+    })};
+  }
+
+  function reviseSinkUppers(plan) {
+    const upper=plan.items.find(item=>item.id==="U01"&&item.kind==="upper"&&item.run==="main"&&
+      item.name==="Sink and prep uppers");
+    const sinkBase=plan.items.find(item=>item.id==="B01"&&item.kind==="base"&&item.run==="main");
+    const prepBase=plan.items.find(item=>item.id==="B02"&&item.kind==="base"&&item.run==="main");
+    if (!upper || !sinkBase || !prepBase || prepBase.x+prepBase.width>sinkBase.x ||
+        plan.items.length>=300 || plan.items.some(item=>item.id==="U05"||item.parent===upper.id)) return plan;
+
+    const hood=plan.items.find(item=>item.id==="A02"&&item.kind==="hood"&&item.run==="main");
+    const prepBottom=Math.max(1770,hood ? hood.z+hood.height : 0);
+    if (prepBottom>=upper.z+upper.height) return plan;
+    const sections=sinkUppers(upper,sinkBase,prepBase,prepBottom);
+    const hoodUpper=plan.items.find(item=>item.id==="U04"&&item.kind==="upper"&&item.run==="main"&&
+      item.x===1171&&item.width===900);
+    return {...plan,items:plan.items.flatMap(item=>{
+      if (item===upper) return sections;
+      if (item===hoodUpper && prepBase.x>item.x && prepBase.x<item.x+item.width)
+        return [{...item,width:prepBase.x-item.x}];
+      return [item];
+    })};
+  }
+
+  function revisePeninsulaWidths(plan) {
+    const tower = plan.items.find(item => item.id === "T02" && item.kind === "tall" && item.run === "peninsula");
+    const drawers = plan.items.find(item => item.id === "B05" && item.kind === "base" && item.run === "peninsula");
+    const storage = plan.items.find(item => item.id === "B06" && item.kind === "base" && item.run === "peninsula");
+    if (tower?.width !== 600 || drawers?.width !== 640 || storage?.width !== 640 ||
+        drawers.x !== tower.x + tower.width || storage.x !== drawers.x + drawers.width) return plan;
+
+    const revised = starter().items;
+    const towerWidth = revised.find(item => item.id === tower.id).width;
+    const drawerWidth = revised.find(item => item.id === drawers.id).width;
+    const storageWidth = revised.find(item => item.id === storage.id).width;
+    if (tower.x + towerWidth + drawerWidth + storageWidth > plan.room.width) return plan;
+    return {...plan,items:plan.items.map(item => {
+      if (item === tower) return {...item,width:towerWidth};
+      if (item === drawers) return {...item,x:tower.x+towerWidth,width:drawerWidth};
+      if (item === storage) return {...item,x:tower.x+towerWidth+drawerWidth,width:storageWidth};
+      return item;
     })};
   }
 
@@ -414,11 +477,18 @@
           !["base","upper","tall"].includes(host.kind) || host.run!==item.run)
         throw new Error("Invalid cabinet assignment.");
     }
+    const landing = data.items.find(item=>item.id==="B04"&&item.kind==="base");
+    const panel = landing?.parts?.find(member=>member.id==="fridge-guard"&&member.kind==="guard");
+    if(panel?.notes === "Landing-mounted panel up to the cabinet above the fridge. Maintain fridge ventilation and service access.") {
+      return {...data,items:data.items.map(item=>item===landing
+        ? {...item,parts:item.parts.map(member=>member===panel ? {...member,notes:landingPanelNotes} : member)}
+        : item)};
+    }
     return data;
   }
 
   const api = { types, runs, fixtureKinds, cabinetKinds, partKinds, make, part, interior, doorPartners,
-    rackLevels,rackShelves,partBounds,motion,applianceOnTray,fitCeiling,starter,reviseStorage,reviseDetails,reviseLandingPanel,bounds,movement,warnings,validate };
+    rackLevels,rackShelves,partBounds,motion,applianceOnTray,fitCeiling,starter,reviseStorage,reviseDetails,reviseLandingPanel,revisePeninsulaWidths,reviseSinkUppers,bounds,movement,warnings,validate };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.KitchenModel = api;
 })(typeof globalThis === "undefined" ? this : globalThis);
