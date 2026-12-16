@@ -4,31 +4,39 @@
 const M = globalThis.KitchenModel;
 const $ = id => document.getElementById(id);
 // The earlier key stays intact as a recovery copy.
-const key = "cabinet-planner-kitchen-v8";
+const key = "cabinet-planner-kitchen-v11";
 const clone = value => JSON.parse(JSON.stringify(value));
 const escaped = value => String(value ?? "").replace(/[&<>"']/g, c =>
   ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
 const num = v => Number(v).toLocaleString("en-SG", {maximumFractionDigits:1});
 const ink = {base:"#d7e4cf",upper:"#e7edda",tall:"#b5cbb0",fridge:"#e7dec9",
   sink:"#d2e0e5",induction:"#d9d8d2",gas:"#d9d8d2",hood:"#d7dacf",
-  appliance:"#eddcc0",opening:"#fbefdf",service:"#e3b879"};
+  appliance:"#eddcc0",opening:"#fbefdf",beam:"#d4d8d6",panel:"#8c9c8c",service:"#e3b879"};
 let plan = M.starter();
 let initialNotice = "";
 try {
   const draft = localStorage.getItem(key);
   if (draft) plan = M.validate(JSON.parse(draft));
   else {
+    const joinedEnd=localStorage.getItem("cabinet-planner-kitchen-v10");
+    const splitEnd=localStorage.getItem("cabinet-planner-kitchen-v9");
+    const current=localStorage.getItem("cabinet-planner-kitchen-v8");
     const latest=localStorage.getItem("cabinet-planner-kitchen-v7")||localStorage.getItem("cabinet-planner-kitchen-v6");
     const previous=localStorage.getItem("cabinet-planner-kitchen-v5")||localStorage.getItem("cabinet-planner-kitchen-v4");
     const older=localStorage.getItem("cabinet-planner-kitchen-v3");
     const legacy=localStorage.getItem("cabinet-planner-kitchen-v2");
-    if(latest)plan=M.validate(JSON.parse(latest));
+    if(joinedEnd)plan=M.validate(JSON.parse(joinedEnd));
+    else if(splitEnd)plan=M.validate(JSON.parse(splitEnd));
+    else if(current)plan=M.validate(JSON.parse(current));
+    else if(latest)plan=M.validate(JSON.parse(latest));
     else if(previous)plan=M.validate(M.reviseLandingPanel(M.validate(JSON.parse(previous))));
     else if(older)plan=M.validate(M.reviseLandingPanel(M.reviseDetails(M.validate(JSON.parse(older)))));
     else if(legacy)plan=M.validate(M.reviseLandingPanel(M.reviseStorage(M.validate(JSON.parse(legacy)))));
-    plan=M.validate(M.reviseSinkUppers(M.revisePeninsulaWidths(plan)));
+    if(!joinedEnd&&!splitEnd&&!current)plan=M.reviseSinkUppers(M.revisePeninsulaWidths(plan));
+    plan=M.validate(M.revisePeninsulaStorage(plan,{includeUnsplit:!joinedEnd&&!splitEnd}));
   }
 } catch {
+  plan = M.starter();
   initialNotice = "Saved draft could not be loaded. The starter layout is open.";
 }
 let selected = null;
@@ -49,7 +57,7 @@ function highlightedParts(item){
 function togglePart(id,member){
   const item=plan.items.find(row=>row.id===id);
   const part=item&&M.interior(item).find(row=>row.id===member);
-  if(!part||!["door","drawer","tray"].includes(part.kind))return;
+  if(!part||!["door","slider","drawer","tray"].includes(part.kind))return;
   const key=partKey(id,member),from=partValue(id,member);
   const keys=M.doorPartners(item,part).map(row=>partKey(id,row.id));
   const to=(animations.get(key)?.to??(from>.5?1:0))===1?0:1;
@@ -152,7 +160,7 @@ function drawing(data,mode,{printing=false,swings=true,issues=[],fixedFrame="",m
   const dimY=maxY+size*2.15;
   const pad=size*3.5;
   const conflictIds=new Set(issues.filter(issue=>issue.level==="conflict").flatMap(issue=>issue.ids));
-  const layers={opening:0,upper:1,hood:1,base:2,tall:2,fridge:2,sink:3,induction:3,gas:3,appliance:4,service:5};
+  const layers={opening:0,upper:1,hood:1,base:2,tall:2,fridge:2,panel:2,sink:3,induction:3,gas:3,appliance:4,service:5,beam:6};
   entries.sort((a,b)=>layers[a.item.kind]-layers[b.item.kind]);
   const frame=fixedFrame||[minX-pad,minY-pad,maxX-minX+2*pad,
     Math.max(dimY+size,elevation?.bottom??0)-minY+pad].join(" ");
@@ -185,8 +193,16 @@ function drawing(data,mode,{printing=false,swings=true,issues=[],fixedFrame="",m
       svg+='<circle class="object-line" cx="'+labelX+'" cy="'+labelY+'" r="'+Math.max(size*.32,b.w/2)+'" fill="'+ink.service+'"/>';
       svg+=label(labelX+size*.6,labelY-size*.4,item.id,size*.65,"start");
     } else {
-      svg+=rect(b.x,y,b.w,height,'class="object-line" fill="'+(overhead?"none":ink[item.kind])+
-        '" '+(overhead||item.kind==="opening"?'stroke-dasharray="6 4"':''));
+      const dashed=overhead||item.kind==="opening"||(isPlan&&item.kind==="beam");
+      const attrs='class="object-line" fill="'+(overhead||isPlan&&item.kind==="beam"?"none":ink[item.kind])+
+        '" '+(dashed?'stroke-dasharray="6 4"':'');
+      if(isPlan&&item.cornerRadius){
+        const r=item.cornerRadius,end=b.x+b.w,front=b.y+b.d;
+        svg+='<path '+attrs+' d="M '+b.x+' '+y+' H '+end+' V '+(front-r)+
+          ' A '+r+' '+r+' 0 0 1 '+(end-r)+' '+front+' H '+b.x+' Z"/>';
+        const radiusX=item.endExtension?end-item.endExtension/2:labelX;
+        svg+=label(radiusX,front-r-8,"R"+num(r),Math.min(size*.65,b.w*.19));
+      }else svg+=rect(b.x,y,b.w,height,attrs);
       if(isPlan && item.cutWidth && item.cutDepth){
         svg+=rect(b.x+(b.w-item.cutWidth)/2,y+(b.d-item.cutDepth)/2,item.cutWidth,item.cutDepth,
           'class="svg-dim" stroke-dasharray="4 4"');
@@ -198,7 +214,7 @@ function drawing(data,mode,{printing=false,swings=true,issues=[],fixedFrame="",m
         const idY=overhead?y+size*.9:labelY;
         svg+=label(labelX,idY,item.id+(item.estimated?"*":""),displaySize);
         if(!overhead && b.w>=size*3.8 && height>=size*2.8)
-          svg+=label(labelX,labelY+size*.93,num(item.width),size*.69);
+          svg+=label(labelX,labelY+size*.93,item.kind==="beam"?(isPlan?"D "+num(b.d):num(b.z)+" FFL"):num(item.width),size*.69);
       }
     }
     svg+='</g>';
@@ -213,6 +229,15 @@ function drawing(data,mode,{printing=false,swings=true,issues=[],fixedFrame="",m
       const current=printing?0:partValue(item.id,member.id);
       const active=!printing&&highlighted.has(member.id);
       const keyed=printing?"":' data-draw-id="'+item.id+'" data-part="'+member.id+'" tabindex="0" role="button" aria-pressed="'+active+'" aria-label="'+escaped(member.name)+'"';
+      if(member.kind==="slider"){
+        if(isPlan){
+          const panel=M.slidingPanel(b,item.cornerRadius,member,current);
+          const cls="part-front"+(active?" active-item":"");
+          svg+='<g class="'+cls+'"'+keyed+'><title>'+escaped(member.name)+'</title>'+
+            rect(panel.x,panel.y,panel.w,panel.d,'class="object-line" fill="#aec5a6"')+'</g>';
+        }
+        continue;
+      }
       const p=M.partBounds(data,item,member);
       if(member.kind==="guard"&&isPlan){
         const mark=displayBox(p);
@@ -400,8 +425,8 @@ function inspector() {
     (focus?'<div class="part-editor"><form id="part-edit"><div class="field-grid">'+field("Part name","name",focus.name,{type:"text",wide:true,required:true})+
       (focus.kind==="guard"?"":field("Bottom in cabinet (mm)","bottom",Number((focus.bottom*item.height).toFixed(1)))+
       field("Top in cabinet (mm)","top",Number((focus.top*item.height).toFixed(1)))+
-      field("Left in cabinet (%)","left",Number((focus.left*100).toFixed(1)))+
-      field("Right in cabinet (%)","right",Number((focus.right*100).toFixed(1))))+
+      field(focus.kind==="slider"?"Start along end opening (%)":"Left in cabinet (%)","left",Number((focus.left*100).toFixed(1)))+
+      field(focus.kind==="slider"?"End along end opening (%)":"Right in cabinet (%)","right",Number((focus.right*100).toFixed(1))))+
       (focus.kind==="door"?field("Hinge as drawn","hinge",focus.hinge,{type:"select",wide:true,options:[["left","Left"],["right","Right"]]}):"")+
       (["drawer","tray"].includes(focus.kind)?field("Travel (mm)","travel",focus.travel,{wide:true}):"")+
       field("Storage or installation notes","notes",focus.notes,{type:"textarea",wide:true})+
@@ -419,6 +444,8 @@ function inspector() {
     field(item.parent?"X in cabinet":"X from plan left","x",item.x)+
     field(item.parent?"Inset in cabinet":"Back offset","offset",item.offset)+
     field("Width","width",item.width,{min:1})+field("Depth","depth",item.depth,{min:1})+
+    (item.endExtension?field("Joined end width","endExtension",item.endExtension,{min:1,wide:true}):"")+
+    (item.cornerRadius?field("Front corner radius","cornerRadius",item.cornerRadius,{min:1,wide:true}):"")+
     field("Height","height",item.height,{min:1})+field("Height from floor","z",item.z)+
     (["upper","tall"].includes(item.kind)?check("toCeiling","Fit cabinet to ceiling",item.toCeiling):"")+
     (item.kind==="fridge"?field("Hinge on plan","hinge",item.hinge,
@@ -507,7 +534,7 @@ $("inspector").addEventListener("submit",e=>{
     return;
   }
   for(const p of ["name","model","notes","run","parent","hinge"])if(f.has(p))item[p]=f.get(p).trim();
-  for(const p of ["x","offset","width","depth","height","z","travel","cutWidth","cutDepth","minBase"])
+  for(const p of ["x","offset","width","depth","height","z","travel","cutWidth","cutDepth","minBase","cornerRadius","endExtension"])
     if(f.has(p))item[p]=Number(f.get(p));
   item.estimated=f.has("estimated");
   if(["upper","tall"].includes(item.kind))item.toCeiling=f.has("toCeiling");
@@ -655,7 +682,7 @@ $("file").addEventListener("change",async e=>{
   if(!file)return;
   try{
     if(file.size>2000000)throw new Error("This kitchen JSON file is too large.");
-    const next=M.validate(JSON.parse(await file.text()));
+    const next=M.validate(M.revisePeninsulaStorage(M.validate(JSON.parse(await file.text()))));
     selected=null;
     selectedPart=null;
     progress.clear();
@@ -677,7 +704,9 @@ function drawingSet(){
     const values=[item.id,item.name+(item.estimated?" *":""),M.runs[b.run],
       [item.width,item.depth,item.height].map(num).join(" × "),
       [b.x,b.y,b.z].map(num).join(" / "),item.cutWidth&&item.cutDepth?num(item.cutWidth)+" × "+num(item.cutDepth):"—",
-      [item.model,item.travel?num(item.travel)+" mm tray travel":"",item.notes].filter(Boolean).join(" · ")];
+      [item.model,item.cornerRadius?"R"+num(item.cornerRadius)+" front corner":"",
+        item.endExtension?num(item.width-item.endExtension)+" mm door section + "+num(item.endExtension)+" mm joined end.":"",
+        item.travel?num(item.travel)+" mm tray travel":"",item.notes].filter(Boolean).join(" · ")];
     return '<tr>'+values.map(v=>'<td>'+escaped(v)+'</td>').join("")+'</tr>';
   }).join("");
   const storage=plan.items.flatMap(item=>M.interior(item).filter(member=>member.notes).flatMap(member=>{

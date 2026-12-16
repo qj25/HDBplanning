@@ -13,12 +13,18 @@
     hood: ["Hood", 900, 430, 122, 1580],
     appliance: ["Countertop appliance", 450, 370, 300, 1000],
     opening: ["Door or window", 800, 100, 2100, 0],
+    beam: ["Ceiling beam", 1000, 273, 372, 2228],
+    panel: ["Side panel", 16, 600, 2600, 0],
     service: ["Service point", 40, 40, 40, 400],
   };
   const runs = { main: "Main wall", peninsula: "Peninsula" };
   const fixtureKinds = ["sink", "induction", "gas", "appliance"];
   const cabinetKinds = ["base", "upper", "tall"];
-  const partKinds = ["door", "drawer", "tray", "shelf", "closure", "guard"];
+  const partKinds = ["door", "slider", "drawer", "tray", "shelf", "closure", "guard"];
+  const peninsulaFrontWidth = 810;
+  const storageExtension = 70;
+  const previousExtension = 150;
+  const storageRadius = 50;
 
 
   const landingPanelNotes = "Landing-mounted panel up to the finished ceiling. Maintain fridge ventilation and service access.";
@@ -59,18 +65,67 @@
 
   function partBounds(plan, cabinet, member) {
     const b = bounds(plan,cabinet);
+    if(member.kind==="slider")return slidingPanel(b,cabinet.cornerRadius,member);
+    if(cabinet.cornerRadius&&!cabinet.endExtension&&member.kind==="shelf") {
+      const edge=carcass(b);
+      return {...b,x:b.x+edge,y:b.y+edge,w:b.w-4*edge,d:b.d-cabinet.cornerRadius-2*edge,
+        z:b.z+b.h*member.bottom,h:b.h*(member.top-member.bottom)};
+    }
     if(member.kind==="guard"){
       const fridge=plan.items.find(item=>item.kind==="fridge"&&item.run===b.run);
       const onLeft=!fridge||bounds(plan,fridge).x<b.x+b.w/2;
       const width=Math.min(16,b.w);
       const x=onLeft?b.x:b.x+b.w-width, z=b.z+b.h;
-      return {...b,x,w:width,z,h:Math.max(0,plan.room.height-z)};
+      const frontCabinet=member.frontAlignedWith&&plan.items.find(item=>
+        item.id===member.frontAlignedWith&&item.run===b.run&&cabinetKinds.includes(item.kind));
+      const front=frontCabinet&&bounds(plan,frontCabinet);
+      const d=front?Math.max(0,b.run==="main"?b.y+b.d-front.y:front.y+front.d-b.y):b.d;
+      const panel={...b,x,y:b.run==="main"?b.y+b.d-d:b.y,w:width,d,z};
+      const obstructions=plan.items.filter(item=>item.kind==="beam"&&item.run===b.run)
+        .map(item=>bounds(plan,item)).filter(beam=>beam.z+beam.h>z&&intersects(panel,beam));
+      const top=Math.min(plan.room.height,...obstructions.map(beam=>beam.z));
+      return {...panel,h:Math.max(0,top-z)};
     }
-    const edge = Math.min(18,b.w*.05), inner = b.w-2*edge;
+    const span = b.w-(member.kind==="door"?(cabinet.endExtension??0):0);
+    const edge = Math.min(18,span*.05), inner = span-2*edge;
+    if(cabinet.endExtension&&member.kind==="shelf"){
+      const frontInset=Math.max(cabinet.cornerRadius,Math.min(50,b.d*.2));
+      const backInset=Math.min(40,(b.d-frontInset)*.1);
+      return {...b,x:b.x+edge+inner*member.left,y:b.y+backInset,
+        w:inner*(member.right-member.left),d:b.d-frontInset-backInset,
+        z:b.z+b.h*member.bottom,h:b.h*(member.top-member.bottom)};
+    }
     const d = member.kind==="closure" ? b.d : Math.max(1,b.d-Math.min(40,b.d*.1));
-    return {x:b.x+edge+inner*member.left,
+    const partBox={x:b.x+edge+inner*member.left,
       y:b.run==="main"?b.y:b.y+b.d-d,z:b.z+b.h*member.bottom,
       w:inner*(member.right-member.left),d,h:b.h*(member.top-member.bottom),run:b.run};
+    if(cabinet.beamNotch&&["shelf","closure"].includes(member.kind)){
+      const notch=beamCutout(plan,cabinet,b);
+      if(notch&&partBox.z>=notch.z)return cutBeam(partBox,notch)[0]??{...partBox,d:0};
+    }
+    return partBox;
+  }
+
+  function carcass(b) {
+    return Math.min(18,b.w*.06,b.d*.07,b.h*.07);
+  }
+
+  function baseHeight(item,b) {
+    if(!item.cornerRadius||item.endExtension)return carcass(b);
+    const panels=interior(item).filter(member=>member.kind==="slider");
+    return b.h*Math.min(.085,...panels.map(member=>member.bottom));
+  }
+
+  function slidingPanel(b,radius,member,progress=0) {
+    const t=carcass(b), outer=member.hinge==="right";
+    const span=b.d-radius-2*t;
+    const shift=(outer?-member.left:1-member.right)*span*progress;
+    return {...b,x:b.x+b.w-(outer?1:2)*t,y:b.y+t+member.left*span+shift,
+      z:b.z+b.h*member.bottom,w:t,d:(member.right-member.left)*span,h:b.h*(member.top-member.bottom)};
+  }
+
+  function extendStorage(storage,extension) {
+    return {...storage,width:storage.width+extension,endExtension:extension,cornerRadius:storageRadius};
   }
 
   function motion(plan,cabinet,member) {
@@ -155,6 +210,11 @@
       drawer("tools","Utensil drawer",.77,.96,"Knives, scissors, peelers and measuring tools."),
       drawer("prep","Prep drawer",.45,.75,"Chopping boards, bowls and colanders."),
       drawer("mix","Deep prep drawer",.09,.43,"Mixing bowls and small scales.")]});
+    const peninsulaStorage=extendStorage(p("B06", "base", 670+peninsulaFrontWidth, {
+      name:"Peninsula storage",width:peninsulaFrontWidth,parts:[
+      door("left","Left storage door",.08,.96,"Containers and lids.",{right:.49}),
+      door("right","Right storage door",.08,.96,"Platters and serving pieces.",{left:.51,hinge:"right"}),
+      shelf("s1","Adjustable shelf",.48,"Separate containers from serving ware.")]}),storageExtension);
     return { version: 1, name: "My kitchen", room: { width: 3241, depth: 2473, height: 2600,
       mainBack: 0, peninsulaBack: 0, estimated: true },
       items: [
@@ -193,14 +253,11 @@
           tray("microwave","Microwave tray",900,"A05","Proposed operating position. Verify manufacturer approval, stability and cord travel.",575),
           tray("ninja","Ninja Foodi tray",1370,"A06","Check open lid, steam and cord clearance."),
           door("top","Tower upper cupboard",.70,.97,"Light accessories and occasional use items."),shelf("s1","Upper shelf",.83,"Accessory storage."),closure]}),
-        p("B05", "base", 670, {name:"Peninsula drawers", width:845,parts:[
+        p("B05", "base", 670, {name:"Peninsula drawers", width:peninsulaFrontWidth,parts:[
           drawer("serve","Serving tools",.76,.96,"Serving utensils, trivets and placemats."),
           drawer("table","Tableware drawer",.43,.74,"Serving bowls and plates."),
           drawer("linen","Linen drawer",.09,.41,"Tea towels and table linens.")]}),
-        p("B06", "base", 1515, {name:"Peninsula storage", width:845,parts:[
-          door("left","Left storage door",.08,.96,"Containers and lids.",{right:.49}),
-          door("right","Right storage door",.08,.96,"Platters and serving pieces.",{left:.51,hinge:"right"}),
-          shelf("s1","Adjustable shelf",.48,"Separate containers from serving ware.")]}),
+        peninsulaStorage,
         p("A05", "appliance", 80, {name:"Panasonic 20 L white microwave", model:"NN-ST21QWYPQ",
           parent:"T02", offset:124,width:440,depth:324,height:258,z:900,
           notes:"Proposed position on fully extended tray. Cabinet pull-out operation is not approved in the Panasonic manual."}),
@@ -300,13 +357,53 @@
 
     const revised = starter().items;
     const towerWidth = revised.find(item => item.id === tower.id).width;
-    const drawerWidth = revised.find(item => item.id === drawers.id).width;
-    const storageWidth = revised.find(item => item.id === storage.id).width;
-    if (tower.x + towerWidth + drawerWidth + storageWidth > plan.room.width) return plan;
+    const baseWidth = peninsulaFrontWidth+storageExtension/2;
+    if (tower.x + towerWidth + 2*baseWidth > plan.room.width) return plan;
     return {...plan,items:plan.items.map(item => {
       if (item === tower) return {...item,width:towerWidth};
-      if (item === drawers) return {...item,x:tower.x+towerWidth,width:drawerWidth};
-      if (item === storage) return {...item,x:tower.x+towerWidth+drawerWidth,width:storageWidth};
+      if (item === drawers) return {...item,x:tower.x+towerWidth,width:baseWidth};
+      if (item === storage) return {...item,x:tower.x+towerWidth+baseWidth,width:baseWidth};
+      return item;
+    })};
+  }
+
+  function reviseJoinedStorage(plan,{includeUnsplit=false}={}) {
+    const matches=id=>plan.items.find(item=>item.id===id&&item.kind==="base"&&item.run==="peninsula");
+    const storage=matches("B06");
+    if(!storage||storage.cornerRadius||storage.depth<=storageRadius/.86)return plan;
+    const end=matches("B07");
+    if(end?.cornerRadius&&end.parts?.some(member=>member.kind==="slider")&&
+        end.width>=storageRadius&&end.x===storage.x+storage.width&&
+        ["offset","depth","z","height"].every(key=>end[key]===storage[key])&&
+        !plan.items.some(item=>item.parent===end.id)){
+      return {...plan,items:plan.items.filter(item=>item!==end)
+        .map(item=>item===storage?extendStorage(storage,end.width):item)};
+    }
+    if(!includeUnsplit||plan.items.some(item=>item.id==="B07"))return plan;
+    const drawers=matches("B05"), share=previousExtension/2;
+    if(!drawers||drawers.width<=share||storage.width<=share||
+        drawers.x+drawers.width!==storage.x)return plan;
+    const edge=storage.x+storage.width;
+    if(plan.items.some(item=>item.run==="peninsula"&&!item.parent&&cabinetKinds.includes(item.kind)&&
+      item.kind!=="upper"&&item!==storage&&item.x+item.width>edge))return plan;
+    return {...plan,items:plan.items.map(item=>{
+      if(item===drawers)return {...item,width:item.width-share};
+      if(item===storage)return extendStorage({...item,x:item.x-share,width:item.width-share},previousExtension);
+      return item;
+    })};
+  }
+
+  function revisePeninsulaStorage(plan,options) {
+    const joined=reviseJoinedStorage(plan,options);
+    const drawers=joined.items.find(item=>item.id==="B05"&&item.kind==="base"&&item.run==="peninsula");
+    const storage=joined.items.find(item=>item.id==="B06"&&item.kind==="base"&&item.run==="peninsula");
+    const shift=(previousExtension-storageExtension)/2;
+    if(drawers?.width!==peninsulaFrontWidth-shift||storage?.endExtension!==previousExtension||
+        storage.width!==peninsulaFrontWidth+storageExtension+shift||
+        storage.cornerRadius>storageExtension||drawers.x+drawers.width!==storage.x)return joined;
+    return {...joined,items:joined.items.map(item=>{
+      if(item===drawers)return {...item,width:peninsulaFrontWidth};
+      if(item===storage)return {...item,x:item.x+shift,width:item.width-shift,endExtension:storageExtension};
       return item;
     })};
   }
@@ -326,6 +423,30 @@
   function intersects(a, b, vertical = false) {
     return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.d && b.y < a.y+a.d &&
       (!vertical || (a.z < b.z+b.h && b.z < a.z+a.h));
+  }
+
+  function beamCutout(plan,item,b=bounds(plan,item)) {
+    if(!item.beamNotch)return null;
+    const beam=plan.items.find(row=>row.id===item.beamNotch&&row.kind==="beam"&&row.run===b.run);
+    if(!beam)return null;
+    const obstruction=bounds(plan,beam);
+    if(!intersects(b,obstruction,true)||obstruction.x>b.x||obstruction.x+obstruction.w<b.x+b.w||
+        obstruction.z<=b.z||obstruction.z+obstruction.h<b.z+b.h)return null;
+    const rear=b.run==="main"?b.y+b.d:b.y;
+    if(rear<obstruction.y||rear>obstruction.y+obstruction.d)return null;
+    const y=Math.max(b.y,obstruction.y), d=Math.min(b.y+b.d,obstruction.y+obstruction.d)-y;
+    if(d>=b.d)return null;
+    return {...b,y,d,z:obstruction.z,h:b.z+b.h-obstruction.z};
+  }
+
+  function cutBeam(box,cutout) {
+    if(!cutout||!intersects(box,cutout,true))return [box];
+    const cutBottom=Math.max(box.z,cutout.z);
+    const front=box.run==="main"
+      ? {...box,d:Math.max(0,cutout.y-box.y)}
+      : {...box,y:cutout.y+cutout.d,d:Math.max(0,box.y+box.d-cutout.y-cutout.d)};
+    return [{...box,h:cutBottom-box.z},{...front,z:cutBottom,h:box.z+box.h-cutBottom}]
+      .filter(piece=>piece.d>0&&piece.h>0);
   }
 
   function movement(plan, item, box) {
@@ -348,7 +469,11 @@
     const messages = [];
     const add = (level, ids, message) => messages.push({ level, ids, message });
     const map = new Map(plan.items.map(item => [item.id,item]));
-    const entries = plan.items.map(item => ({item, box:bounds(plan,item,map)}));
+    const entries = plan.items.map(item => {
+      const box=bounds(plan,item,map);
+      return {item,box,solids:cutBeam(box,beamCutout(plan,item,box))};
+    });
+    const hits=(box,entry)=>entry.solids.some(solid=>intersects(box,solid,true));
     const outside = box => box.x < 0 || box.y < 0 || box.x + box.w > plan.room.width ||
       box.y + box.d > plan.room.depth;
     if (plan.room.estimated) add("estimate", [], "Check provisional room dimensions and site fitting on site.");
@@ -367,7 +492,7 @@
       if (item.kind === "hood")
         add("review",[item.id],"Confirm hood mounting height and recirculation clearance.");
       if (item.kind === "fridge")
-        add("review",[item.id],"Confirm fridge ventilation space and door opening next to the pantry.");
+        add("review",[item.id],"Confirm fridge ventilation space and door clearance beside adjacent cabinets.");
       if (item.kind === "appliance" && item.model.trim().toUpperCase() === "NN-ST21QWYPQ") {
         if (item.parent || item.travel)
           add("review",[item.id],"Panasonic microwave: proposed pull-out use is not approved by the manual. Confirm installation, clearances, shelf load, tower stability and cord travel before use.");
@@ -381,7 +506,7 @@
       if (outside(sweep)) add("conflict",[item.id],item.name + ": its opening reaches outside the room.");
       for (const other of entries) {
         if (other.item.id !== item.id && other.item.id !== item.parent && !other.item.parent &&
-            other.item.kind !== "service" && intersects(sweep,other.box,true))
+            other.item.kind !== "service" && hits(sweep,other))
           add("review",[item.id,other.item.id],item.name + " may hit " + other.item.name + " when opened.");
       }
     }
@@ -390,7 +515,7 @@
       for (const b of entries.slice(i+1)) {
         if (a.item.parent === b.item.id || b.item.parent === a.item.id ||
             [a.item.kind,b.item.kind].includes("service")) continue;
-        if (intersects(a.box,b.box,true))
+        if (a.solids.some(solid=>hits(solid,b)))
           add("conflict",[a.item.id,b.item.id],a.item.name + " overlaps " + b.item.name + ".");
         else if (a.box.run !== b.box.run) {
           const first=movement(plan,a.item,a.box);
@@ -414,9 +539,9 @@
           add("conflict",[item.id,extended.appliance.id],"The estimated open microwave door extends beyond the room.");
         for(const other of entries) {
           if(other.item.id===item.id||other.item.parent||other.item.kind==="service")continue;
-          if(intersects(projection,other.box,true)||(payloadBox&&intersects(payloadBox,other.box,true)))
+          if(hits(projection,other)||(payloadBox&&hits(payloadBox,other)))
             add("review",[item.id,other.item.id],member.name+" may hit "+other.item.name+" when opened.");
-          if(extended?.door&&intersects(extended.door,other.box,true))
+          if(extended?.door&&hits(extended.door,other))
             add("review",[item.id,other.item.id],"The estimated microwave door swing may reach "+other.item.name+".");
         }
       }
@@ -446,6 +571,16 @@
       ids.add(item.id);
       if(item.toCeiling!==undefined && typeof item.toCeiling!=="boolean")
         throw new Error("Invalid ceiling fitting setting.");
+      if(item.beamNotch!==undefined&&(!(cabinetKinds.includes(item.kind)||item.kind==="panel")||
+          typeof item.beamNotch!=="string"||!/^[a-z0-9-]{1,40}$/i.test(item.beamNotch)))
+        throw new Error("Invalid beam notch.");
+      if(item.cornerRadius!==undefined&&(!positive(item.cornerRadius,item.width)||
+          item.cornerRadius>=item.depth-2*carcass({w:item.width,d:item.depth,h:item.height})||
+          item.kind!=="base"||item.run!=="peninsula"))
+        throw new Error("Use a corner radius within the peninsula cabinet width and leave room for the end opening.");
+      if(item.endExtension!==undefined&&(!item.cornerRadius||!positive(item.endExtension,item.width)||
+          item.endExtension>=item.width||item.cornerRadius>item.endExtension))
+        throw new Error("The joined extension must leave room for the cabinet doors and contain the corner radius.");
       if(item.parts!==undefined){
         if(!cabinetKinds.includes(item.kind)||!Array.isArray(item.parts)||item.parts.length>40)
           throw new Error("Invalid cabinet interior.");
@@ -457,6 +592,11 @@
               !["left","right","bottom","top"].every(k=>nonnegative(member[k],1))||
               member.left>=member.right||member.bottom>=member.top||!nonnegative(member.travel,30000))
             throw new Error("Invalid cabinet part or dimensions.");
+          if(member.kind==="slider"&&(!item.cornerRadius||item.endExtension))
+            throw new Error("Sliding panels require a separate rounded peninsula cabinet.");
+          if(member.frontAlignedWith!==undefined&&(member.kind!=="guard"||
+              typeof member.frontAlignedWith!=="string"||!/^[a-z0-9-]{1,40}$/i.test(member.frontAlignedWith)))
+            throw new Error("Invalid panel front alignment.");
           if(member.levels!==undefined&&(!Number.isInteger(member.levels)||member.levels<1||member.levels>12)||
              member.openSide!==undefined&&!["left","right"].includes(member.openSide)||
              member.pair!==undefined&&typeof member.pair!=="string")
@@ -488,7 +628,9 @@
   }
 
   const api = { types, runs, fixtureKinds, cabinetKinds, partKinds, make, part, interior, doorPartners,
-    rackLevels,rackShelves,partBounds,motion,applianceOnTray,fitCeiling,starter,reviseStorage,reviseDetails,reviseLandingPanel,revisePeninsulaWidths,reviseSinkUppers,bounds,movement,warnings,validate };
+    rackLevels,rackShelves,partBounds,carcass,baseHeight,slidingPanel,motion,applianceOnTray,fitCeiling,starter,
+    reviseStorage,reviseDetails,reviseLandingPanel,revisePeninsulaWidths,revisePeninsulaStorage,reviseSinkUppers,
+    bounds,beamCutout,cutBeam,movement,warnings,validate };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.KitchenModel = api;
 })(typeof globalThis === "undefined" ? this : globalThis);

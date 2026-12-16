@@ -12,6 +12,7 @@ dialog{padding:0;width:min(1100px,96vw);max-height:94vh;border:1px solid var(--l
 [hidden]{display:none!important}
 .iso-floor{fill:#f0eee3;stroke:#a9b6a6;stroke-width:1.2;vector-effect:non-scaling-stroke}
 .iso-face{stroke:#4b6252;stroke-width:1.1;vector-effect:non-scaling-stroke;cursor:pointer}
+.iso-curved{stroke-width:0}
 .iso-faded{fill:none;stroke:#687e70;stroke-dasharray:5 4;opacity:.44;pointer-events:none}
 .iso-selected{stroke:#126653;stroke-width:2.2}
 .iso-fragment{stroke:none}

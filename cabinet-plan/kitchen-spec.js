@@ -13,10 +13,10 @@
   function dimensions(plan,model,item){
     const b=model.bounds(plan,item);
     const parts=model.interior(item);
-    const carcass=Math.min(18,b.w*.06,b.d*.07,b.h*.07);
+    const carcass=model.carcass(b);
     const cap=item.kind==="base"?Math.min(34,b.h*.13):carcass;
     const closure=parts.find(part=>part.kind==="closure");
-    const base=b.z+carcass;
+    const base=b.z+model.baseHeight(item,b);
     const top=closure?Math.min(b.z+b.h-cap,b.z+b.h*closure.bottom):b.z+b.h-cap;
     const shelves=parts.filter(part=>part.kind==="shelf").map(part=>({name:part.name,box:model.partBounds(plan,item,part)}))
       .sort((a,b)=>a.box.z-b.box.z);
@@ -44,7 +44,7 @@
           rows.push({name,at:surface,shelf:true,openingBase:box.z,
             info:"Top "+n(surface)+" FFL · "+n(surface-box.z)+" from opening base · Clear above "+n(Math.max(0,above-surface))});
         }
-      }else if(part.kind==="guard")span("Fridge-side panel",box.z,box.z+box.h,"guard");
+      }else if(part.kind==="guard")span(part.name,box.z,box.z+box.h,"guard");
     }
     if(!rows.length)opening("Cabinet opening",base,top);
     rows.sort((a,b)=>((b.to??b.at)+b.at)-((a.to??a.at)+a.at));
@@ -53,6 +53,8 @@
 
   function detail(plan,model,item){
     const {b,base,top,rows}=dimensions(plan,model,item);
+    const notch=model.beamCutout(plan,item,b);
+    const outwardEnd=item.cornerRadius&&!item.endExtension;
     const ceiling=Math.max(b.z+b.h,...rows.map(row=>row.to??row.at));
     const height=Math.max(285,rows.length*33+112);
     const yTop=58,yBottom=height-60;
@@ -60,14 +62,35 @@
     const left=68,right=214,chain=239,textX=289;
     const fy=pos(b.z),cy=pos(b.z+b.h);
     const partX=x=>left+(x-b.x)*(right-left)/b.w;
+    const endX=y=>left+(y-b.y)*(right-left)/b.d;
     let body=rect(left,cy,right-left,fy-cy,"spec-shell");
     body+=rect(left,cy,right-left,pos(top)-cy,"spec-cap");
     body+=rect(left,pos(base),right-left,fy-pos(base),"spec-cap");
+    if(outwardEnd){
+      const tangent=endX(b.y+b.d-item.cornerRadius);
+      body+=rect(tangent,pos(top),right-tangent,pos(base)-pos(top),"spec-cap");
+      for(const part of model.interior(item).filter(part=>part.kind==="slider")){
+        const panel=model.partBounds(plan,item,part);
+        const x=endX(panel.y),width=endX(panel.y+panel.d)-x;
+        const y=pos(panel.z+panel.h),bottom=pos(panel.z);
+        body+=rect(x,y,width,bottom-y,"part-context-door");
+        const grip=x+width*(part.hinge==="right"?.15:.85);
+        body+=l(grip,(y+bottom)/2-7,grip,(y+bottom)/2+7,"spec-handle");
+      }
+      body+=t(textX,49,"Two bypass panels · R"+n(item.cornerRadius)+" front corner","spec-note");
+    }
+    if(item.endExtension){
+      const extension=partX(b.x+b.w-item.endExtension);
+      body+=l(extension,cy-5,extension,cy-14)+l(right,cy-5,right,cy-14)+
+        l(extension,cy-9,right,cy-9)+tick(extension,cy-9)+tick(right,cy-9)+
+        t(right+16,cy-6,n(item.endExtension)+" joined end · R"+n(item.cornerRadius),"spec-note");
+    }
     body+=l(43,cy,43,fy)+tick(43,cy)+tick(43,fy)+
       t(33,(cy+fy)/2,n(b.h),"spec-text","end");
     body+=l(left,fy+16,right,fy+16)+tick(left,fy+16)+tick(right,fy+16)+
       t((left+right)/2,fy+32,n(b.w)+" W · "+n(b.d)+" D","spec-text","middle");
     body+=t(left,fy+48,"Cabinet bottom "+n(b.z)+" above FFL","spec-note");
+    if(notch)body+=t(textX,fy+48,"Rear notch "+n(notch.d)+" D × "+n(notch.h)+" H","spec-note");
     for(const row of rows){
       if(row.kind!=="drawer"||!row.box)continue;
       const {box}=row;
@@ -101,18 +124,21 @@
     }
     return '<svg class="cabinet-detail" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 '+height+
       '" role="img" aria-label="'+esc(item.name+" dimensioned cabinet detail")+'">'+
-      t(15,23,item.id+" · "+item.name,"spec-title")+t(15,41,"CABINET DETAIL · MM · FFL = FINISHED FLOOR LEVEL","spec-note")+
+      t(15,23,item.id+" · "+item.name,"spec-title")+
+      t(15,41,(outwardEnd?"OUTWARD END":"CABINET DETAIL")+" · MM · FFL = FINISHED FLOOR LEVEL","spec-note")+
       body+'</svg>';
   }
 
   function partDetail(plan,model,item,part){
-    const cabinet=model.bounds(plan,item);
-    const nominal=model.partBounds(plan,item,part);
-    const board=Math.min(18,cabinet.w*.06,cabinet.d*.07,cabinet.h*.07);
+    const world=model.bounds(plan,item),end=item.cornerRadius&&!item.endExtension;
+    const endView=b=>end?{...b,x:b.y,w:b.d,d:b.w}:b;
+    const cabinet=endView(world);
+    const nominal=endView(model.partBounds(plan,item,part));
+    const board=model.carcass(world);
     const b=["door","door-pair"].includes(part.kind)?{...nominal,d:board}:nominal;
     const parts=model.interior(item);
     const highlighted=new Set((part.members??[part]).map(member=>member.id));
-    const boxes=parts.map(member=>({member,box:model.partBounds(plan,item,member)}));
+    const boxes=parts.map(member=>({member,box:endView(model.partBounds(plan,item,member))}));
     const extent=Math.max(cabinet.h,b.z+b.h-cabinet.z,...boxes.map(({box})=>box.z+box.h-cabinet.z));
     const s=Math.min(148/cabinet.w,173/extent);
     const left=65,bottom=252,right=left+cabinet.w*s;
@@ -120,20 +146,26 @@
     const y1=bottom-(b.z+b.h-cabinet.z)*s,y2=bottom-(b.z-cabinet.z)*s;
     const widthY=y1-14,heightX=right+18;
     const baseDatumX=left-16;
-    let body=t(14,23,part.name,"part-spec-title")+t(14,43,item.id+" · FRONT · mm","part-spec-note");
+    let body=t(14,23,part.name,"part-spec-title")+t(14,43,item.id+(end?" · OUTWARD END":" · FRONT")+" · mm","part-spec-note");
     body+=rect(left,bottom-cabinet.h*s,right-left,cabinet.h*s,"spec-shell");
-    const priority=member=>highlighted.has(member.id)?2:member.kind==="door"?0:1;
+    if(end)body+=rect(right-item.cornerRadius*s,bottom-cabinet.h*s,item.cornerRadius*s,cabinet.h*s,"spec-cap");
+    const front=member=>member.kind==="door"||member.kind==="slider";
+    const priority=member=>highlighted.has(member.id)?2:front(member)?0:1;
     boxes.sort((a,b)=>priority(a.member)-priority(b.member));
     for(const {member,box} of boxes){
       const x=left+(box.x-cabinet.x)*s,y=bottom-(box.z+box.h-cabinet.z)*s;
       const w=box.w*s,h=box.h*s,active=highlighted.has(member.id);
-      const type=active?"part-context-selected":member.kind==="door"?"part-context-door":"part-context";
+      const type=active?"part-context-selected":front(member)?"part-context-door":"part-context";
       body+='<g aria-label="'+esc(member.name)+'"'+(active?' data-preview-selected="true"':'')+'>'+
         '<title>'+esc(member.name)+'</title>'+rect(x,y,w,h,type);
       if(member.kind==="drawer"&&h>=8)body+=l(x+w*.37,y+h/2,x+w*.63,y+h/2,active?"spec-handle":"part-context-mark");
       if(member.kind==="door"){
         const hinge=x+(member.hinge==="right"?w-2:2);
         body+=l(hinge,y,hinge,y+h,active?"spec-shelf":"part-context-mark");
+      }
+      if(member.kind==="slider"){
+        const grip=x+w*(member.hinge==="right"?.15:.85);
+        body+=l(grip,y+h*.43,grip,y+h*.57,"part-context-mark");
       }
       for(const rack of model.rackShelves(plan,item,member)){
         const yy=bottom-(rack.z+rack.h-cabinet.z)*s;

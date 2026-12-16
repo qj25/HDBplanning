@@ -3,8 +3,8 @@
   "use strict";
   const colors={base:"#c5d6bc",upper:"#dbe6cf",tall:"#aec5a6",fridge:"#ded4c2",
     sink:"#a9c5d0",induction:"#4d5552",gas:"#4d5552",hood:"#9fa9a0",
-    appliance:"#eee3cc",opening:"#e6d9c3",service:"#dcac64"};
-  const members={door:"#cbdcc4",drawer:"#c1d5ba",tray:"#b89163",shelf:"#d9bf96",closure:"#a9bca1",guard:"#8c9c8c"};
+    appliance:"#eee3cc",opening:"#e6d9c3",beam:"#d4d8d6",panel:"#8c9c8c",service:"#dcac64"};
+  const members={door:"#cbdcc4",slider:"#cbdcc4",drawer:"#c1d5ba",tray:"#b89163",shelf:"#d9bf96",closure:"#a9bca1",guard:"#8c9c8c"};
   const metal="#67766a";
   const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const epsilon=0.0001;
@@ -75,10 +75,11 @@
   function render(plan,model,state={}) {
     const {room}=plan;
     const side=state.angle==="peninsula"?-1:1;
+    const xDirection=state.angle==="end"&&!state.printing?-1:1;
     const foreground=side===1?"main":"peninsula";
     const screenDirection=state.angle==="main"?-1:1;
-    const project=p=>[screenDirection*(p[0]-side*p[1])*.866,(p[0]+side*p[1])*.5-p[2]];
-    const eye=[1,side,1];
+    const project=p=>[screenDirection*(xDirection*p[0]-side*p[1])*.866,(xDirection*p[0]+side*p[1])*.5-p[2]];
+    const eye=[xDirection,side,1];
     const faces=[], shades=new Map();
     const mirrors=run=>run==="peninsula"&&!state.printing;
     // Keep the mirrored orientation and use the opposite room wall as the anchor.
@@ -117,19 +118,83 @@
     const rotate=(pivotX,pivotY,radians)=>([x,y,z])=>[
       pivotX+(x-pivotX)*Math.cos(radians)-(y-pivotY)*Math.sin(radians),
       pivotY+(x-pivotX)*Math.sin(radians)+(y-pivotY)*Math.cos(radians),z];
-    function cabinet(item,b,meta) {
-      const t=Math.min(18,b.w*.06,b.d*.07,b.h*.07);
+    function roundedCabinet(item,b,meta,silhouette=false) {
+      const t=model.carcass(b), r=item.cornerRadius;
+      const end=b.x+b.w, front=b.y+b.d, cx=end-r, cy=front-r;
+      const arc=Array.from({length:17},(_,i)=>{
+        const angle=i*Math.PI/32;
+        return [cx+r*Math.cos(angle),cy+r*Math.sin(angle)];
+      });
+      const outline=[[b.x,b.y],[end,b.y],...arc];
+      if(cx>b.x)outline.push([b.x,front]);
+      const at=(points,z)=>points.map(([x,y])=>[x,y,z]);
+      const color=colors[item.kind];
+      function walls(points,z,h,fill,curved=false){
+        for(let i=1;i<points.length;i++){
+          const edge=points.slice(i-1,i+1);
+          const shade=curved?1:(i%2?1:2);
+          face([...at(edge,z),...at(edge,z+h).reverse()],fill,curved?{...meta,curved:true}:meta,shade);
+        }
+      }
+      const cap=b.z+b.h;
+      face(at(outline,cap),"#e9dfca",meta);
+      if(silhouette){
+        walls([...outline,outline[0]],b.z,b.h,color);
+        return;
+      }
+      const top=Math.min(34,b.h*.13);
+      const toe=model.baseHeight(item,b);
+      walls([...outline,outline[0]],cap-top,top,"#e9dfca");
+      walls([...outline,outline[0]],b.z,toe,color);
+      face(at(outline,b.z+toe),color,meta);
+      box({...b,w:t},color,meta);
+      box({...b,d:t},color,meta);
+      const wallHeight=cap-top-b.z-toe;
+      walls(arc,b.z+toe,wallHeight,color,true);
+      if(item.endExtension){
+        walls([[end,b.y+t],arc[0]],b.z+toe,wallHeight,color);
+        walls([arc.at(-1),[end-item.endExtension,front]],b.z+toe,wallHeight,color);
+        cabinetParts(item,meta,t);
+        return;
+      }
+      const track={x:end-2*t,y:b.y+t,w:2*t,d:cy-b.y-t,run:b.run};
+      box({...track,z:cap-top-t,h:t},metal,meta);
+      box({...track,z:b.z+toe,h:t*.25},metal,meta);
+      for(const part of model.interior(item)){
+        const info={...meta,part:part.id,name:part.name};
+        if(part.kind==="slider"){
+          const p=model.slidingPanel(b,r,part,progress(item.id,part.id));
+          box(p,members.slider,info);
+          const grip=Math.min(12,p.d*.15);
+          const y=part.hinge==="right"?p.y+grip:p.y+p.d-2*grip;
+          box({...p,x:p.x+p.w,y,z:p.z+p.h*.42,w:.01,d:grip,h:Math.min(90,p.h*.16)},metal,info);
+        }else box(model.partBounds(plan,item,part),members[part.kind],info);
+      }
+    }
+
+    function cabinet(item,b,meta,notch) {
+      const t=model.carcass(b);
       const top=item.kind==="base"?Math.min(34,b.h*.13):t;
-      box({...b,w:t},colors[item.kind],meta);
-      box({...b,x:b.x+b.w-t,w:t},colors[item.kind],meta);
-      box({...b,y:b.run==="main"?b.y+b.d-t:b.y,d:t},colors[item.kind],meta);
-      box({...b,h:t},colors[item.kind],meta);
+      const board=(p,fill=colors[item.kind])=>{
+        for(const piece of model.cutBeam(p,notch))box(piece,fill,meta);
+      };
+      board({...b,w:t});
+      board({...b,x:b.x+b.w-t,w:t});
+      board({...b,y:b.run==="main"?b.y+b.d-t:b.y,d:t});
+      board({...b,h:t});
+      if(notch){
+        board({...notch,z:notch.z-t,h:t});
+        board({...notch,y:b.run==="main"?notch.y-t:notch.y+notch.d,d:t});
+      }
       const slab={...b,z:b.z+b.h-top,h:top};
       const openings=plan.items.filter(row=>row.kind==="sink"&&row.parent===item.id)
         .map(row=>sinkOpening(model.bounds(plan,row)));
       let pieces=[slab];
       for(const opening of openings)pieces=pieces.flatMap(piece=>cutRect(piece,opening));
-      for(const piece of pieces)box(piece,item.kind==="base"?"#e9dfca":colors[item.kind],meta);
+      for(const piece of pieces)board(piece,item.kind==="base"?"#e9dfca":colors[item.kind]);
+      cabinetParts(item,meta,t);
+    }
+    function cabinetParts(item,meta,t) {
       for(const part of model.interior(item)){
         const p=model.partBounds(plan,item,part), current=progress(item.id,part.id);
         const info={...meta,part:part.id,name:part.name};
@@ -164,7 +229,7 @@
         } else if(part.kind==="tray"){
           box({...p,y:p.y+direction(p.run)*part.travel*current},members.tray,info);
         } else if(part.kind==="shelf") {
-          const shelf=insetFront(p,Math.min(50,p.d*.2));
+          const shelf=item.endExtension?p:insetFront(p,Math.min(50,p.d*.2));
           if(item.id==="U01"&&part.id.startsWith("drying-rack-")){
             const wire=Math.min(5,shelf.d/12,shelf.w/24,shelf.h);
             box({...shelf,d:wire},metal,info);
@@ -238,14 +303,23 @@
     for(const item of plan.items){
       const b=model.bounds(plan,item), faded=state.cutaway&&b.run===foreground;
       const meta={id:item.id,name:item.name,faded,run:b.run};
+      const notch=model.beamCutout(plan,item,b);
+      if(item.cornerRadius){
+        roundedCabinet(item,b,meta,faded);
+        continue;
+      }
       // The cutaway shows the foreground outline, not its internal shelves.
       if(faded){
-        if(model.cabinetKinds.includes(item.kind)||item.kind==="fridge"||item.kind==="hood")
-          box(b,colors[item.kind],meta);
+        if(model.cabinetKinds.includes(item.kind)||["fridge","hood","beam","panel"].includes(item.kind))
+          for(const piece of model.cutBeam(b,notch))box(piece,colors[item.kind],meta);
+        continue;
+      }
+      if(item.kind==="panel"){
+        for(const piece of model.cutBeam(b,notch))box(piece,colors.panel,meta);
         continue;
       }
       if(model.cabinetKinds.includes(item.kind)){
-        cabinet(item,b,meta);
+        cabinet(item,b,meta,notch);
         continue;
       }
       if(item.kind==="appliance"&&item.parent){
@@ -274,7 +348,7 @@
     const points=vertices=>vertices.map(p=>project(p).map(n=>Math.round(n*100)/100).join(",")).join(" ");
     function polygon(f){
       const m=f.meta, active=m.id===state.selected&&(!state.part||state.highlighted?.has(m.part)||m.part===state.part);
-      const classes="iso-face"+(active?" iso-selected":"")+(m.faded?" iso-faded":"");
+      const classes="iso-face"+(active?" iso-selected":"")+(m.faded?" iso-faded":"")+(m.curved?" iso-curved":"");
       const id=state.printing||m.faded?"":' data-draw-id="'+esc(m.id)+'"'+(m.part?' data-part="'+esc(m.part)+'"':"");
       const outline=f.split?originalEdges(f):"";
       return '<polygon class="'+classes+(f.split?' iso-fragment':'')+'" fill="'+shade(f.fill,f.shade)+'" points="'+points(f.vertices)+'"'+id+'>'+
